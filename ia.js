@@ -58,7 +58,8 @@ function testoDa(j) {
 }
 
 // Fa una domanda e si aspetta JSON. Se un modello non c'è più o è pieno, prova il successivo.
-async function chiediIA(sistema, utente, schema) {
+// valida(ris) → true se la risposta è usabile; se no si prova il modello successivo (più bravo)
+async function chiediIA(sistema, utente, schema, valida = null) {
   const k = chiaveIA();
   if (!k) throw new ErroreIA("chiave", "Prima collega l'IA nelle impostazioni: serve la chiave gratuita di Google.");
   let ultimo = new ErroreIA("richiesta", "Google non ha risposto.");
@@ -82,13 +83,16 @@ async function chiediIA(sistema, utente, schema) {
         break;                                                // passo al modello dopo
       }
       const t = testoDa(await r.json());
-      try { const ris = JSON.parse(t); localStorage.setItem(CHIAVE_MODELLO, modello); return ris; }
+      let ris = null;
+      try { ris = JSON.parse(t); }
       catch {
-        const i = t.indexOf("{"), f = t.lastIndexOf("}");
-        if (i >= 0 && f > i) { try { return JSON.parse(t.slice(i, f + 1)); } catch { /* proprio rotto */ } }
-        ultimo = new ErroreIA("formato", "La risposta dell'IA era incompleta. Riprova.");
-        break;
+        const i = t.search(/[[{]/), f = Math.max(t.lastIndexOf("}"), t.lastIndexOf("]"));
+        if (i >= 0 && f > i) { try { ris = JSON.parse(t.slice(i, f + 1)); } catch { /* proprio rotto */ } }
       }
+      if (ris != null && (!valida || valida(ris))) { localStorage.setItem(CHIAVE_MODELLO, modello); return ris; }
+      ultimo = new ErroreIA("formato", "L'IA ha risposto in modo confuso. Riprova, oppure scegli tu la sezione.");
+      if (conSchema) continue;   // riprovo lo stesso modello senza schema
+      break;                     // poi passo al modello dopo
     }
   }
   throw ultimo;
@@ -137,9 +141,24 @@ async function organizzaConIA(D, testi) {
     "Per ogni appunto scegli la sezione più adatta tra quelle esistenti (campo categoria = id esatto). Se nessuna va bene, lascia categoria vuota e proponi un nome breve in nuova_categoria.\n" +
     "Se un appunto contiene cose di sezioni diverse (es. un libro e un film), crea più voci con lo stesso 'da'. Più cose della spesa invece restano insieme, in righe.\n" +
     REGOLE_TIPI + "\nNon inventare fatti che non sono nel testo. Tag: da 0 a 3 parole singole minuscole, solo se utili. Scrivi nella lingua dell'appunto.\n\nSezioni esistenti:\n" + elenco;
-  const r = await chiediIA(sistema, testi.map((t, i) => `[${i}] ${t}`).join("\n\n"), SCHEMA_VOCI);
-  const voci = Array.isArray(r && r.voci) ? r.voci : [];
-  return voci.filter((v) => v && typeof v.titolo === "string" && v.titolo.trim()).map((v) => pulisciProposta(v, testi.length, D));
+  const r = await chiediIA(sistema + "\nRispondi solo con JSON: {\"voci\": [{\"da\", \"categoria\", \"nuova_categoria\", \"titolo\", \"testo\", \"righe\", \"tag\"}]}.",
+    testi.map((t, i) => `[${i}] ${t}`).join("\n\n"), SCHEMA_VOCI, (x) => estraiVoci(x).length > 0);
+  return estraiVoci(r).map((v) => pulisciProposta(v, testi.length, D));
+}
+
+// Accetta anche risposte con una forma un po' diversa (lista diretta, "title" al posto di "titolo"…)
+function estraiVoci(r) {
+  let voci = Array.isArray(r) ? r : r && (r.voci || r.items || r.notes || r.note || r.risultati);
+  if (!Array.isArray(voci) && r && typeof r === "object" && (r.titolo || r.title)) voci = [r];
+  if (!Array.isArray(voci)) return [];
+  return voci.filter((v) => v && typeof v === "object").map((v) => ({
+    ...v,
+    titolo: String(v.titolo || v.title || v.nome || "").trim() || String(v.testo || v.text || "").trim().split("\n")[0].slice(0, 80),
+    testo: v.testo != null ? v.testo : v.text || v.contenuto || "",
+    categoria: v.categoria || v.category || v.sezione || "",
+    nuova_categoria: v.nuova_categoria || v.nuova || "",
+    righe: v.righe || v.items || v.lista || [],
+  })).filter((v) => v.titolo);
 }
 
 const SCHEMA_UNA = {
@@ -155,7 +174,7 @@ async function sistemaConIA(c, v) {
     "correggendo errori di battitura, senza inventare fatti e senza allungarla inutilmente. " + REGOLE_TIPI +
     " Tag: da 0 a 3 parole singole minuscole, solo se utili. Scrivi nella lingua della nota.";
   const utente = [v.titolo && "Titolo: " + v.titolo, v.testo && "Testo: " + v.testo, v.righe.length && "Righe:\n" + v.righe.map((r) => "- " + r.t).join("\n")].filter(Boolean).join("\n");
-  const r = await chiediIA(sistema, utente || "(vuota)", SCHEMA_UNA);
-  if (!r || typeof r.titolo !== "string") throw new ErroreIA("formato", "La risposta dell'IA era incompleta. Riprova.");
-  return pulisciProposta(r, 1, null);
+  const r = await chiediIA(sistema + " Rispondi solo con JSON: {\"titolo\", \"testo\", \"righe\", \"tag\"}.", utente || "(vuota)", SCHEMA_UNA,
+    (x) => estraiVoci(x).length > 0);
+  return pulisciProposta(estraiVoci(r)[0], 1, null);
 }
