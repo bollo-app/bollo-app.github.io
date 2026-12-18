@@ -36,7 +36,7 @@ async function leggiErrore(r) {
   if (/API_KEY_INVALID|API key not valid|API key expired/i.test(txt) || r.status === 401 || r.status === 403)
     return new ErroreIA("chiave", "La chiave non funziona: controlla di averla copiata tutta, oppure creane una nuova su aistudio.google.com/apikey.");
   if (r.status === 429) return new ErroreIA("limite", "Per adesso hai finito le richieste gratuite di Google. Riprova tra un minuto.");
-  if (r.status === 404) return new ErroreIA("modello", "Modello non trovato");
+  if (r.status === 404) return new ErroreIA("modello", "Google non ha trovato un modello adatto alla tua chiave. Riprova tra poco.");
   if (r.status === 400 && /location is not supported|user location/i.test(txt)) return new ErroreIA("chiave", "Google dice che il servizio gratuito non è disponibile dove ti trovi.");
   if (r.status >= 500) return new ErroreIA("server", "Google è sovraccarico. Riprova tra poco.");
   return new ErroreIA("richiesta", "Google non ha accettato la richiesta.");
@@ -49,12 +49,38 @@ async function collegaChiave(k) {
   const r = await reteIA(`${API_IA}/models?pageSize=1`, { headers: { "x-goog-api-key": k } });
   if (!r.ok) throw await leggiErrore(r);
   localStorage.setItem(CHIAVE_IA, k);
+  localStorage.removeItem(CHIAVE_MODELLO);
+  await modelliDellaChiave(k, true);
 }
 
 function testoDa(j) {
   const parti = (j && j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts) || [];
   return parti.filter((p) => p.text && !p.thought).map((p) => p.text).join("").trim()
     .replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "");
+}
+
+// Chiede a Google quali modelli può usare QUESTA chiave (i nomi cambiano spesso).
+// Li tiene in memoria per un giorno. Ordine: prima i "lite" veloci, poi i "flash", poi gli altri.
+const CHIAVE_ELENCO = "note.modelli";
+async function modelliDellaChiave(k, forza = false) {
+  try {
+    const s = JSON.parse(localStorage.getItem(CHIAVE_ELENCO) || "null");
+    if (!forza && s && s.k === k.slice(-6) && Date.now() - s.t < 864e5 && s.m.length) return s.m;
+  } catch { /* rifaccio */ }
+  try {
+    const r = await reteIA(`${API_IA}/models?pageSize=1000`, { headers: { "x-goog-api-key": k } });
+    if (!r.ok) return [];
+    const j = await r.json();
+    const vietati = /embed|tts|image|imagen|veo|audio|live|vision|aqa|robotic|computer|learnlm|gemma|nano|banana|exp-\d|preview-tts/i;
+    const punti = (n) => (/lite/i.test(n) ? 0 : /flash/i.test(n) ? 10 : 20) + (/latest/i.test(n) ? 0 : 1) + (/preview|exp/i.test(n) ? 3 : 0);
+    const m = (j.models || [])
+      .filter((x) => (x.supportedGenerationMethods || []).includes("generateContent"))
+      .map((x) => String(x.name || "").replace(/^models\//, ""))
+      .filter((n) => n && !vietati.test(n))
+      .sort((a, b) => punti(a) - punti(b) || b.localeCompare(a, "en", { numeric: true }));
+    localStorage.setItem(CHIAVE_ELENCO, JSON.stringify({ k: k.slice(-6), t: Date.now(), m }));
+    return m;
+  } catch { return []; }
 }
 
 // Fa una domanda e si aspetta JSON. Se un modello non c'è più o è pieno, prova il successivo.
@@ -64,7 +90,8 @@ async function chiediIA(sistema, utente, schema, valida = null) {
   if (!k) throw new ErroreIA("chiave", "Prima collega l'IA nelle impostazioni: serve la chiave gratuita di Google.");
   let ultimo = new ErroreIA("richiesta", "Google non ha risposto.");
   const buono = localStorage.getItem(CHIAVE_MODELLO);
-  const modelli = MODELLI_IA.includes(buono) ? [buono, ...MODELLI_IA.filter((m) => m !== buono)] : MODELLI_IA;
+  const trovati = await modelliDellaChiave(k);
+  const modelli = [...new Set([buono, ...trovati, ...MODELLI_IA].filter(Boolean))].slice(0, 8);
   for (const modello of modelli) {
     for (const conSchema of [true, false]) {
       const cfg = { temperature: 0.25, responseMimeType: "application/json" };
@@ -78,6 +105,7 @@ async function chiediIA(sistema, utente, schema, valida = null) {
       if (!r.ok) {
         const e = await leggiErrore(r);
         if (e.tipo === "chiave") throw e;
+        if (e.tipo === "modello" && modello === buono) localStorage.removeItem(CHIAVE_MODELLO);
         ultimo = e;
         if (e.tipo === "richiesta" && conSchema) continue;   // riprovo senza schema
         break;                                                // passo al modello dopo
