@@ -1,15 +1,16 @@
 /* Fa funzionare l'app senza internet e la apre subito.
    IMPORTANTE: a ogni modifica dei file aumentare il numero di COPIA,
    altrimenti il telefono continua a usare la versione vecchia. */
-const COPIA = "bollo-v1";
-const FILE = ["./", "index.html", "style.css", "manifest.json", "icona-192.png", "icona-512.png", "icona-piena-512.png", "dati.js", "ia.js", "app.js"];
+const COPIA = "note-v2";
+const FILE = ["./", "index.html", "style.css", "manifest.json", "icona-192.png", "icona-512.png", "icona-piena-512.png",
+  "icone.js", "nodo.js", "dati.js", "ia.js", "ui.js", "app.js"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(COPIA).then((c) => c.addAll(FILE.map((f) => new Request(f, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys()
-    .then((nomi) => Promise.all(nomi.filter((n) => n.startsWith("bollo-") && n !== COPIA).map((n) => caches.delete(n))))
+    .then((nomi) => Promise.all(nomi.filter((n) => (n.startsWith("note-") || n.startsWith("bollo-")) && n !== COPIA).map((n) => caches.delete(n))))
     .then(() => self.clients.claim()));
 });
 self.addEventListener("fetch", (e) => {

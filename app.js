@@ -1,377 +1,1065 @@
-/* app.js — Bollo: la schermata, i fogli, la barra per scrivere. */
+/* app.js — Note: la home a riquadri, le sezioni, l'editor, la barra per scrivere. */
 "use strict";
 
 let D = caricaDati();
-let vista = { n: "home" };          // home | cat
-let mostraArch = false;
-let appenaBollata = null;           // l'ultimo biglietto "timbrato", per l'animazione
-let foglioAperto = false;
+let vista = { n: "home" };      // home | cat
+let inModifica = false;          // modalità "personalizza la home"
+let filtro = "tutti";            // nella sezione: tutti | 0 | 1 | 2 | arch
+let entrata = true;              // animazione d'ingresso dei riquadri
+let primoAvvio = true;
+let scrollHome = 0;
+const presiAperti = new Set();   // liste con i "presi" aperti
+const timerListe = new Map();
+let timerRifai = null;
 
-const $ = (s) => document.querySelector(s);
-const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const cat = (id) => D.cats.find((c) => c.id === id) || D.cats.find((c) => c.id === "sparse");
-const inc = (c) => INCHIOSTRI[c.inchiostro] || INCHIOSTRI.nero;
-const stati = (c) => (STATI[c.tipo] ? (c.stati && c.stati.length === 3 ? c.stati : STATI[c.tipo]) : null);
+const app = $("#app");
+const cat = (id) => D.cats.find((c) => c.id === id);
+const catO = (id) => cat(id) || cat("sparse") || D.cats[0];
+const voce = (id) => D.voci.find((v) => v.id === id);
+const col = (c) => COLORI[c.colore] || COLORI.notte;
+const stileCat = (c) => { const k = col(c); return `--a:${k.a};--b:${k.b};--tx:${k.scuro ? "#211a02" : "#fff"}`; };
+const statiDi = (c) => (STATI_TIPO[c.tipo] ? (c.stati && c.stati.length === 3 ? c.stati : STATI_TIPO[c.tipo]) : null);
+const titoloVoce = (v) => v.titolo || (v.testo || "").split("\n")[0] || (v.righe[0] ? v.righe[0].t : "") || "Senza titolo";
+function salva() { if (!salvaDati(D)) toast("La memoria del telefono è piena: non riesco a salvare."); }
 
-function persisti() { if (!salvaDati(D)) avvisa("Non riesco a salvare: la memoria del telefono è piena."); }
-function avvisa(t) {
-  const a = $("#avviso"); a.textContent = t; a.hidden = false;
-  clearTimeout(avvisa.t); avvisa.t = setTimeout(() => { a.hidden = true; }, 3200);
-}
-function hash(s) { let h = 7; for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; }
-
-function titoloVoce(v) { return v.titolo || (v.testo || "").split("\n")[0] || (v.righe && v.righe[0] ? v.righe[0].t : "") || "Senza titolo"; }
-
+/* ================= numeri e anteprime dei riquadri ================= */
 function aperte(c) {
   const vs = D.voci.filter((v) => v.cat === c.id && !v.arch);
-  if (c.tipo === "lista") return vs.reduce((n, v) => n + (v.righe || []).filter((r) => !r.f).length, 0);
-  if (STATI[c.tipo]) return vs.filter((v) => v.stato !== 2).length;
+  if (c.tipo === "lista") return vs.reduce((n, v) => n + v.righe.filter((r) => !r.f).length, 0);
+  if (c.tipo === "media") return vs.filter((v) => (v.stato || 0) === 0).length;
+  if (STATI_TIPO[c.tipo]) return vs.filter((v) => (v.stato || 0) !== 2).length;
   return vs.length;
 }
-
-/* ================= SCHERMATE ================= */
-function render() {
-  const app = $("#app");
-  app.innerHTML = vista.n === "cat" ? vistaTasca(cat(vista.id)) : vistaHome();
-  $("#scrivi").placeholder = vista.n === "cat" ? `Aggiungi a ${cat(vista.id).nome}…` : "Scrivi di getto…";
-  appenaBollata = null;
+function etichetta(c, n) {
+  const st = statiDi(c);
+  if (c.tipo === "lista") return "da spuntare";
+  if (c.tipo === "media" || c.tipo === "parole") return st[0];
+  if (c.tipo === "idea") return n === 1 ? "aperta" : "aperte";
+  return n === 1 ? "nota" : "note";
 }
-
-function vistaHome() {
-  const oggi = new Date();
-  const giorno = oggi.toLocaleDateString("it-IT", { weekday: "long" });
-  const mese = oggi.toLocaleDateString("it-IT", { month: "short" }).replace(".", "");
-  const max = Math.max(0, ...D.cats.map(aperte));
-  const timbri = D.cats.map((c) => {
-    const n = aperte(c), h = hash(c.id);
-    const r = (((h % 61) - 30) / 10).toFixed(1);
-    const dy = ((h >> 3) % 9) - 4;
-    const largo = max > 0 && n === max && D.cats.filter((x) => aperte(x) === max).length === 1;
-    return `<button class="timbro${largo ? " largo" : ""}${n === 0 ? " vuoto" : ""}" data-az="tasca" data-id="${c.id}" style="--ink:${inc(c)};--r:${r}deg;--dy:${dy}px">
-      <span class="tipo">${{ nota: "appunti", lista: "lista", parole: "parole", media: "schede", idea: "idee" }[c.tipo]}</span><span class="nome">${esc(c.nome)}</span><span class="num">${n}</span></button>`;
-  }).join("");
-  const ultime = D.voci.filter((v) => !v.arch).sort((a, b) => (b.mod || 0) - (a.mod || 0)).slice(0, 6);
-  return `<header class="testa">
-      <div class="data"><b>${oggi.getDate()}</b><span>${esc(mese)}<em style="font-style:normal">${esc(giorno.slice(0, 3))}</em></span></div>
-      <div class="azioni"><button class="tasto" data-az="cerca">Cerca</button><button class="tasto" data-az="imp">Altro</button></div>
-    </header>
-    <div class="timbri">${timbri}<button class="timbro nuovo" data-az="nuovacat">+ nuovo timbro</button></div>
-    <h2 class="sez">Ultime cose</h2>
-    ${ultime.length ? ultime.map((v) => biglietto(v, true)).join("") : `<p class="vuota">Ancora niente. Scrivi qualcosa nella barra qui sotto e premi METTI: ti dico io dove metterla.</p>`}`;
-}
-
-function vistaTasca(c) {
-  const tutte = D.voci.filter((v) => v.cat === c.id);
-  const vs = tutte.filter((v) => !!v.arch === mostraArch).sort((a, b) => (b.mod || 0) - (a.mod || 0));
-  const arch = tutte.filter((v) => v.arch).length;
-  const ia = c.id === "sparse" && chiaveIA() && tutte.some((v) => !v.arch);
-  return `<div class="dietro"><button class="tasto" data-az="indietro">‹ Tasche</button><button class="tasto" data-az="modcat">Modifica</button></div>
-    <h1 class="titolo-tasca" style="--ink:${inc(c)}">${esc(c.nome)}</h1>
-    <div class="sotto">
-      <button class="tasto" data-az="nuova">+ ${c.tipo === "lista" ? "Nuova lista" : "Nuova scheda"}</button>
-      ${ia ? `<button class="tasto" data-az="ordina">✦ Metti in ordine</button>` : ""}
-      ${arch || mostraArch ? `<button class="tasto" data-az="arch">${mostraArch ? "Torna alle attive" : `Archivio (${arch})`}</button>` : ""}
-    </div>
-    ${c.id === "sparse" ? `<p class="nota-ia">Qui finisce quello che non ha una casa. ${chiaveIA() ? "Con ✦ l'IA lo smista per te." : "Collega l'IA in «Altro» per farlo smistare da lei."}</p>` : ""}
-    ${vs.length ? vs.map((v) => biglietto(v, false)).join("") : `<p class="vuota">${mostraArch ? "L'archivio è vuoto." : "Vuota. Scrivi nella barra qui sotto: finisce direttamente qui."}</p>`}`;
-}
-
-function biglietto(v, conCat) {
-  const c = cat(v.cat), st = stati(c), lista = c.tipo === "lista";
-  const bollo = st ? `<div class="talloncino"><button class="bollo s${v.stato || 0}${appenaBollata === v.id ? " preme" : ""}" data-az="stato" style="--ink:${inc(c)}" aria-label="Stato: ${esc(st[v.stato || 0])}. Tocca per cambiare">${esc(st[v.stato || 0])}</button></div>` : "";
-  let dentro;
-  if (c.tipo === "parole") dentro = `<h3>${esc(v.titolo)}</h3>${v.testo ? `<div class="tr">${esc(v.testo)}</div>` : ""}`;
-  else dentro = `<h3>${esc(titoloVoce(v))}</h3>${v.testo && v.titolo ? `<p>${esc(v.testo.length > 160 ? v.testo.slice(0, 160) + "…" : v.testo)}</p>` : ""}`;
-  const righe = lista ? `<div class="righe">${(v.righe || []).map((r, i) => `<button class="riga${r.f ? " f" : ""}" data-az="spunta" data-i="${i}"><i></i><span>${esc(r.t)}</span></button>`).join("")}</div>
-    <form class="aggiungi" data-az="aggiungiriga"><input placeholder="Aggiungi…" aria-label="Nuova riga"><button class="contorno" type="submit">+</button></form>` : "";
-  const voto = c.tipo === "media" && v.voto ? `<div class="voto">${"★".repeat(v.voto)}${"☆".repeat(5 - v.voto)}</div>` : "";
-  const tag = v.tag && v.tag.length ? `<div class="tag">${v.tag.map((t) => "#" + esc(t)).join(" ")}</div>` : "";
-  return `<article class="bigl" data-id="${v.id}" style="--ink:${inc(c)}"><div class="carta"><div class="corpo">
-    ${conCat ? `<span class="mini">${esc(c.nome)}</span>` : ""}
-    <div data-az="apri">${dentro}</div>${righe}${voto}${tag}</div>${bollo}</div></article>`;
-}
-
-/* ================= FOGLI ================= */
-function foglio(html, alto) {
-  const f = $("#foglio");
-  f.innerHTML = `<div class="pannello${alto ? " alto" : ""}" role="dialog" aria-modal="true">${html}</div>`;
-  f.hidden = false;
-  if (!foglioAperto) { history.pushState({ f: 1 }, ""); foglioAperto = true; }
-  f.querySelector(".pannello").scrollTop = 0;
-}
-function chiudiFoglio() { if (foglioAperto) history.back(); else nascondi(); }
-function nascondi() { const f = $("#foglio"); f.hidden = true; f.innerHTML = ""; foglioAperto = false; }
-window.addEventListener("popstate", () => {
-  if (foglioAperto) nascondi();
-  else if (vista.n !== "home") { vista = { n: "home" }; mostraArch = false; render(); }
-});
-$("#foglio").addEventListener("click", (e) => { if (e.target.id === "foglio") chiudiFoglio(); });
-
-/* ---- dove la metto? ---- */
-let inAttesa = null;   // testo scritto nella barra, in attesa di una casa
-function sceltaCasa(testo) {
-  inAttesa = testo;
-  const sug = suggerisci(D, testo);
-  const prima = sug[0] ? cat(sug[0]) : null;
-  const altre = D.cats.filter((c) => !prima || c.id !== prima.id);
-  foglio(`<h2>Dove la metto?</h2><div class="anteprima">${esc(testo.length > 400 ? testo.slice(0, 400) + "…" : testo)}</div>
-    ${prima ? `<button class="consigliata" style="--ink:${inc(prima)}" data-az="casa" data-id="${prima.id}"><small>Mi sa che va qui</small>${esc(prima.nome)}</button>` : `<p class="piccolo">Non ho capito da solo dove va: scegli tu${chiaveIA() ? " oppure chiedi all'IA" : ""}.</p>`}
-    <div class="scelte">${altre.map((c) => `<button style="--ink:${inc(c)}" data-az="casa" data-id="${c.id}">${esc(c.nome)}</button>`).join("")}</div>
-    <div class="fila">${chiaveIA() ? `<button class="pieno" data-az="ia1">✦ Organizza con l'IA</button>` : ""}<button class="contorno" data-az="chiudi">Annulla</button></div>`);
-}
-
-function aggiungiA(catId, voce) {
-  const c = cat(catId), ora = Date.now();
-  if (c.tipo === "lista" && voce.righe.length) {
-    const esiste = D.voci.filter((v) => v.cat === c.id && !v.arch).sort((a, b) => (b.mod || 0) - (a.mod || 0))[0];
-    if (esiste) { esiste.righe = (esiste.righe || []).concat(voce.righe); esiste.mod = ora; return esiste; }
-    voce.titolo = voce.titolo || c.nome;
+function anteprime(c, quante) {
+  const vs = D.voci.filter((v) => v.cat === c.id && !v.arch).sort((a, b) => b.mod - a.mod);
+  if (c.tipo === "lista") return vs.flatMap((v) => v.righe.filter((r) => !r.f).map((r) => ({ t: r.t }))).slice(0, quante);
+  if (STATI_TIPO[c.tipo]) {
+    const ord = { 1: 0, 0: 1, 2: 2 };
+    return vs.filter((v) => v.stato !== 2).sort((a, b) => ord[a.stato || 0] - ord[b.stato || 0] || b.mod - a.mod)
+      .slice(0, quante).map((v) => ({ t: c.tipo === "parole" && v.testo ? `${v.titolo} → ${v.testo}` : titoloVoce(v), on: v.stato === 1 }));
   }
-  const v = { id: uid(), cat: c.id, titolo: "", testo: "", righe: [], stato: 0, voto: 0, tag: [], arch: false, creata: ora, mod: ora, ...voce };
+  return vs.slice(0, quante).map((v) => ({ t: titoloVoce(v) }));
+}
+function statistiche(c) {
+  const vs = D.voci.filter((v) => v.cat === c.id && !v.arch), st = statiDi(c);
+  if (c.tipo === "lista") {
+    const r = vs.flatMap((v) => v.righe), da = r.filter((x) => !x.f).length;
+    return r.length ? (da ? `${da} da spuntare su ${r.length}` : "Tutto spuntato") : "Ancora vuota";
+  }
+  if (st) {
+    const p = [0, 1, 2].map((i) => [vs.filter((v) => (v.stato || 0) === i).length, st[i]]).filter((x) => x[0]);
+    return p.length ? p.map((x) => `${x[0]} ${x[1]}`).join(" · ") : "Ancora vuota";
+  }
+  return vs.length ? `${vs.length} ${vs.length === 1 ? "nota" : "note"}` : "Ancora vuota";
+}
+
+/* ================= HOME ================= */
+function saluto(d) {
+  const h = d.getHours();
+  if (h >= 5 && h < 12) return "Buongiorno";
+  if (h >= 12 && h < 18) return "Buon pomeriggio";
+  if (h >= 18 && h < 23) return "Buonasera";
+  return "Notte fonda";
+}
+
+function htmlTile(c, i, { finto = false } = {}) {
+  const full = c.size === "full", k = col(c), n = aperte(c);
+  const prev = anteprime(c, full ? 4 : 1);
+  const vuota = !D.voci.some((v) => v.cat === c.id && !v.arch);
+  const tutto = !vuota && n === 0;
+  const lista = prev.length ? prev.map((p) => `<span class="t-r${p.on ? " on" : ""}"><i></i><span>${esc(p.t)}</span></span>`).join("")
+    : `<span class="t-vuoto">${vuota ? "Ancora vuota" : "Tutto fatto ✓"}</span>`;
+  return `<div class="cella ${full ? "full" : "half"}${c.hidden ? " nascosta" : ""}" data-id="${c.id}" data-k="${c.id}" style="--i:${i};--dl:${-(hash(c.id) % 300)}ms;${stileCat(c)}">
+    <button class="tile${k.scuro ? " scuro" : ""}" ${finto ? 'tabindex="-1"' : 'data-az="tile"'} style="${finto ? "" : `view-transition-name:t-${c.id}`}">
+      <span class="t-sx">
+        <span class="t-ico">${ico(c.icona)}</span>
+        <span class="t-nome">${esc(c.nome || "Nuova sezione")}</span>
+        <span class="t-giu"><span class="t-num" data-n="${n}">${n}</span><span class="t-lab">${esc(tutto && c.tipo === "lista" ? "tutto fatto" : etichetta(c, n))}</span></span>
+        ${full ? "" : `<span class="t-prev">${prev[0] ? esc(prev[0].t) : vuota ? "Tocca per iniziare" : "Tutto fatto ✓"}</span>`}
+      </span>
+      ${full ? `<span class="t-lista">${lista}</span>` : ""}
+      <span class="t-deco" aria-hidden="true">${ico(c.icona)}</span>
+    </button>
+    ${finto ? "" : `<div class="ctrl">
+      <button class="c-btn" data-az="dimensione" aria-label="${full ? "Metà riga" : "Riga intera"}">${ico(full ? "meta" : "intera")}</button>
+      <button class="c-btn c-man" aria-label="Tieni premuto e trascina per spostare">${ico("maniglia")}</button></div>`}
+  </div>`;
+}
+
+function htmlHome() {
+  const ora = new Date();
+  const vis = D.cats.filter((c) => !c.hidden), nas = D.cats.filter((c) => c.hidden);
+  const daSpuntare = D.cats.filter((c) => c.tipo === "lista" && !c.hidden).reduce((n, c) => n + aperte(c), 0);
+  const riass = daSpuntare ? `${daSpuntare} ${daSpuntare === 1 ? "cosa" : "cose"} da spuntare` : "";
+  const recenti = D.voci.filter((v) => !v.arch).sort((a, b) => b.mod - a.mod).slice(0, 5);
+  const data = ora.toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" });
+  return `<div class="home${inModifica ? " modifica" : ""}${entrata ? " entra" : ""}">
+    <header class="testa">
+      <div class="saluto">
+        <div class="marchio"><canvas class="logo" width="28" height="28"></canvas><span>Note</span></div>
+        ${inModifica
+          ? `<h1>La tua home</h1><p>Trascina con ${ico("maniglia", "in-linea")} per spostare un riquadro.<br>Toccalo per le altre opzioni.</p>`
+          : `<h1>${saluto(ora)}</h1><p>${esc(data)}${riass ? ` · <b>${esc(riass)}</b>` : ""}</p>`}
+      </div>
+      <div class="azioni-testa">${inModifica
+        ? `<button class="btn pri piccolo" data-az="fine">${ico("check")} Fatto</button>`
+        : `<button class="tondo-s" data-az="cerca" aria-label="Cerca">${ico("cerca")}</button><button class="tondo-s" data-az="altro" aria-label="Impostazioni">${ico("impost")}</button>`}</div>
+    </header>
+    <section class="griglia" id="griglia">${vis.map((c, i) => htmlTile(c, i)).join("")}
+      ${inModifica ? `<button class="cella half nuova-cella" data-az="nuovacat" style="--i:${vis.length}"><span class="nc-piu">${ico("piu")}</span><span>Nuova sezione</span></button>` : ""}
+    </section>
+    ${inModifica && nas.length ? `<h2 class="sez-tit">Nascoste <small>toccane una per rimetterla</small></h2><section class="griglia nascoste">${nas.map((c, i) => htmlTile(c, i)).join("")}</section>` : ""}
+    ${inModifica ? "" : `
+      <button class="personalizza" data-az="personalizza">${ico("griglia")}<span>Personalizza la home</span></button>
+      ${recenti.length ? `<h2 class="sez-tit">Ultime cose</h2><section class="recenti">${recenti.map((v) => {
+        const c = catO(v.cat);
+        return `<button class="rec" data-az="apri" data-id="${v.id}" style="${stileCat(c)}"><span class="rec-ico">${ico(c.icona)}</span>
+          <span class="rec-t"><strong>${esc(titoloVoce(v))}</strong><small>${esc(c.nome)} · ${quando(v.mod)}</small></span>${ico("indietro", "rec-freccia")}</button>`;
+      }).join("")}</section>` : ""}`}
+  </div>`;
+}
+
+function dopoHome() {
+  const logo = $(".logo", app);
+  if (logo) nodoSu(logo, { anima: primoAvvio, spess: 0.12 });
+  if (entrata) {
+    $$(".t-num", app).forEach((el) => contaSu(el, 0, +el.dataset.n, 800));
+    setTimeout(() => { entrata = false; $(".home", app) && $(".home", app).classList.remove("entra"); }, 1200);
+  }
+  primoAvvio = false;
+  const vis = D.cats.filter((c) => !c.hidden);
+  colori(vis[0], vis[1], vis[2]);
+}
+
+function colori(c1, c2, c3) {
+  const r = document.documentElement.style;
+  const a = (c, x) => (c ? col(c)[x] : null);
+  r.setProperty("--au1", a(c1, "a") || "#6A5BFF");
+  r.setProperty("--au2", a(c2, "a") || a(c1, "b") || "#FF4566");
+  r.setProperty("--au3", a(c3, "b") || a(c1, "a") || "#16C79A");
+  r.setProperty("--ba", vista.n === "cat" ? a(c1, "a") : "#7C6CFF");
+  r.setProperty("--bb", vista.n === "cat" ? a(c1, "b") : "#FF4D8D");
+}
+
+/* ================= SEZIONE ================= */
+function htmlCat(c) {
+  const st = statiDi(c), tutte = D.voci.filter((v) => v.cat === c.id);
+  const attive = tutte.filter((v) => !v.arch), arch = tutte.length - attive.length;
+  const chip = (f, testo, n) => `<button class="chip${filtro === f ? " on" : ""}" data-az="filtro" data-f="${f}">${esc(testo)}${n != null ? `<small>${n}</small>` : ""}</button>`;
+  let filtri = "";
+  if (st) filtri += chip("tutti", "Tutti", attive.length) + st.map((s, i) => chip(i, s, attive.filter((v) => (v.stato || 0) === i).length)).join("");
+  if (arch || filtro === "arch") filtri += (st ? "" : chip("tutti", "Attive", attive.length)) + chip("arch", "Archivio", arch);
+  let extra = "";
+  if (c.tipo === "parole" && attive.some((v) => v.stato !== 2)) extra += `<button class="chip speciale" data-az="ripassa">${ico("carte")} Ripassa</button>`;
+  if (chiaveIA() && c.id === "sparse" && attive.length) extra += `<button class="chip speciale" data-az="ordina">${ico("scintilla")} Metti in ordine</button>`;
+  const k = col(c);
+  return `<div class="vista-cat" style="${stileCat(c)}">
+    <div class="barretta${k.scuro ? " scuro" : ""}"><button class="tondo-s" data-az="indietro" aria-label="Indietro">${ico("indietro")}</button>
+      <span class="b-ico">${ico(c.icona)}</span><strong>${esc(c.nome)}</strong><span class="spazio"></span>
+      <button class="tondo-s" data-az="modcat" aria-label="Modifica sezione">${ico("altro")}</button></div>
+    <header class="hero${k.scuro ? " scuro" : ""}" style="view-transition-name:t-${c.id}">
+      <div class="hero-bar"><button class="tondo" data-az="indietro" aria-label="Indietro">${ico("indietro")}</button>
+        <button class="tondo" data-az="modcat" aria-label="Modifica sezione">${ico("altro")}</button></div>
+      <div class="hero-ico">${ico(c.icona)}</div>
+      <h1>${esc(c.nome)}</h1><p class="hero-stat">${esc(statistiche(c))}</p>
+      <span class="hero-deco" aria-hidden="true">${ico(c.icona)}</span>
+    </header>
+    ${filtri || extra ? `<nav class="filtri">${extra}${filtri}</nav>` : ""}
+    <section class="voci" id="voci">${htmlVoci(c)}</section>
+  </div>`;
+}
+
+function vociVisibili(c) {
+  let vs = D.voci.filter((v) => v.cat === c.id && (filtro === "arch" ? v.arch : !v.arch));
+  if (typeof filtro === "number") vs = vs.filter((v) => (v.stato || 0) === filtro);
+  if (statiDi(c)) { const ord = { 1: 0, 0: 1, 2: 2 }; vs.sort((a, b) => ord[a.stato || 0] - ord[b.stato || 0] || b.mod - a.mod); }
+  else vs.sort((a, b) => b.mod - a.mod);
+  return vs;
+}
+
+function htmlVoci(c) {
+  const vs = vociVisibili(c);
+  if (!vs.length) {
+    const arch = filtro === "arch", f = typeof filtro === "number";
+    return `<div class="vuoto"><div class="v-ico">${ico(arch ? "archivio" : c.icona)}</div>
+      <h3>${arch ? "L'archivio è vuoto" : f ? "Qui non c'è niente" : "Ancora niente qui"}</h3>
+      <p>${arch ? "Scorri una scheda verso destra per archiviarla." : f ? "Cambia filtro qui sopra." : `Scrivi nella barra qui sotto: finisce dritto in ${esc(c.nome)}.`}</p></div>`;
+  }
+  return vs.map((v, i) => (c.tipo === "lista" ? htmlLista(v, c, i) : htmlCard(v, c, i))).join("");
+}
+
+function chipStato(v, st) {
+  const s = v.stato || 0;
+  return `<button class="stato s${s}" data-az="stato" aria-label="Stato: ${esc(st[s])}. Tocca per cambiare"><i></i><span>${esc(st[s])}</span></button>`;
+}
+function stelle(v, grandi = false) {
+  return `<span class="stelle${grandi ? " grandi" : ""}">${[1, 2, 3, 4, 5].map((n) =>
+    `<button data-az="voto" data-n="${n}" class="${n <= (v.voto || 0) ? "on" : ""}" aria-label="${n} stelle">${ico("stellapiena")}</button>`).join("")}</span>`;
+}
+
+function htmlCard(v, c, i = 0) {
+  const st = statiDi(c);
+  const corpo = c.tipo === "parole"
+    ? `<div class="parola">${esc(v.titolo || "—")}</div>${v.testo ? `<div class="trad">${esc(v.testo)}</div>` : ""}`
+    : `<h3>${esc(titoloVoce(v))}</h3>${v.testo && v.titolo ? `<p class="c-sub">${esc(v.testo)}</p>` : ""}`;
+  const meta = [];
+  if (st) meta.push(chipStato(v, st));
+  if (c.tipo === "media" && (v.stato === 2 || v.voto)) meta.push(stelle(v));
+  (v.tag || []).slice(0, 3).forEach((t) => meta.push(`<span class="tag">#${esc(t)}</span>`));
+  meta.push(`<span class="quando">${quando(v.mod)}</span>`);
+  return `<article class="card" data-tipo="voce" data-id="${v.id}" data-k="${v.id}" style="--i:${i}">
+    <div class="dietro"><span class="d-sx">${ico("archivio")}${v.arch ? "Ripristina" : "Archivia"}</span><span class="d-dx">Elimina${ico("cestino")}</span></div>
+    <div class="card-in scorri"><div class="c-apri" data-az="apri">${corpo}</div><div class="c-meta">${meta.join("")}</div></div>
+  </article>`;
+}
+
+function htmlLista(v, c, i = 0) {
+  const da = v.righe.filter((r) => !r.f), fatte = v.righe.filter((r) => r.f), tot = v.righe.length;
+  const perc = tot ? fatte.length / tot : 0;
+  const aperto = presiAperti.has(v.id);
+  return `<article class="lista" data-id="${v.id}" data-k="${v.id}" style="--i:${i}">
+    <header class="l-testa">
+      <div class="anello${tot && !da.length ? " pieno" : ""}"><svg viewBox="0 0 44 44"><circle class="a-fondo" cx="22" cy="22" r="18"/><circle class="a-su" cx="22" cy="22" r="18" pathLength="100" style="stroke-dashoffset:${100 - perc * 100}"/></svg><span>${tot && !da.length ? ico("check") : `${fatte.length}/${tot}`}</span></div>
+      <div class="l-tit" data-az="apri"><h3>${esc(v.titolo || c.nome)}</h3><p>${da.length ? `${da.length} da spuntare` : tot ? "Tutto fatto, bravo!" : "Lista vuota"}</p></div>
+      <button class="tondo-s piccolo" data-az="apri" aria-label="Modifica lista">${ico("penna")}</button>
+    </header>
+    <form class="agg-riga"><input placeholder="Aggiungi alla lista…" aria-label="Aggiungi alla lista" enterkeyhint="done" autocomplete="off"><button class="agg-piu" aria-label="Aggiungi">${ico("piu")}</button></form>
+    <div class="righe">${da.map((r) => htmlRiga(v, r)).join("")}</div>
+    ${fatte.length ? `<div class="presi${aperto ? " aperto" : ""}">
+      <div class="p-testa"><button class="p-tit" data-az="presi">${ico("giu")}<span>Spuntate · ${fatte.length}</span></button><button class="p-togli" data-az="svuota">Togli dalla lista</button></div>
+      <div class="p-corpo"><div class="righe">${fatte.map((r) => htmlRiga(v, r)).join("")}</div></div></div>` : ""}
+  </article>`;
+}
+function htmlRiga(v, r) {
+  return `<div class="riga-box${r.f ? " f" : ""}" data-tipo="riga" data-id="${v.id}" data-r="${r.id}" data-k="${r.id}">
+    <div class="dietro"><span class="d-sx">${ico("check")}</span><span class="d-dx">${ico("cestino")}</span></div>
+    <button class="riga scorri" data-az="spunta"><span class="cb"><svg viewBox="0 0 24 24"><path d="m5.5 12.5 4 4 9-9"/></svg></span><span class="txt"><span>${esc(r.t)}</span></span></button>
+  </div>`;
+}
+
+/* ================= DISEGNARE ================= */
+function render() {
+  if (vista.n === "cat" && !cat(vista.id)) vista = { n: "home" };
+  document.body.classList.toggle("in-cat", vista.n === "cat");
+  if (vista.n === "cat") {
+    const c = cat(vista.id);
+    app.innerHTML = htmlCat(c);
+    colori(c, { colore: c.colore }, c);
+    $("#scrivi").placeholder = c.tipo === "lista" ? `Aggiungi a ${c.nome}…` : `Scrivi in ${c.nome}…`;
+  } else {
+    app.innerHTML = htmlHome();
+    dopoHome();
+    $("#scrivi").placeholder = "Scrivi qualcosa…";
+  }
+  aggiornaBarretta();
+}
+function rifai() {
+  if (vista.n === "home") flip(app, ".cella[data-k]", () => { render(); });
+  else {
+    const c = cat(vista.id);
+    if (!c) { render(); return; }
+    flip(app, "#voci > [data-k]", () => {
+      $("#voci").innerHTML = htmlVoci(c);
+      const hs = $(".hero-stat"); if (hs) hs.textContent = statistiche(c);
+      const fl = $(".filtri"), nuovo = document.createElement("div");
+      nuovo.innerHTML = htmlCat(c);
+      const nf = $(".filtri", nuovo);
+      if (fl && nf) fl.innerHTML = nf.innerHTML;
+      else if (fl) fl.remove();
+      else if (nf) $(".hero").after(nf);
+    });
+  }
+}
+function rifaiPresto(ms = 900) { clearTimeout(timerRifai); timerRifai = setTimeout(rifai, ms); }
+
+function aggiornaBarretta() { const b = $(".barretta"); if (b) b.classList.toggle("on", scrollY > 150); }
+addEventListener("scroll", aggiornaBarretta, { passive: true });
+
+/* ================= NAVIGARE ================= */
+function apriCat(id, { senzaStrato = false } = {}) {
+  if (!cat(id)) return;
+  scrollHome = scrollY;
+  filtro = "tutti";
+  transizione(() => { vista = { n: "cat", id }; render(); scrollTo(0, 0); });
+  if (!senzaStrato) spingi({ tipo: "cat", id, chiudi: () => tornaHome() });
+}
+function tornaHome() {
+  transizione(() => { vista = { n: "home" }; entrata = false; render(); scrollTo(0, scrollHome); });
+}
+
+/* ================= SCRIVERE DI GETTO ================= */
+function mettiIn(catId, testo) {
+  const c = catO(catId);
+  const v = aggiungiA(c.id, costruisciVoce(c, testo));
+  salva();
+  return v;
+}
+function aggiungiA(catId, voceNuova) {
+  const c = catO(catId), ora = Date.now();
+  if (c.tipo === "lista" && voceNuova.righe && voceNuova.righe.length) {
+    const esiste = D.voci.filter((v) => v.cat === c.id && !v.arch).sort((a, b) => b.mod - a.mod)[0];
+    if (esiste) { esiste.righe = esiste.righe.concat(voceNuova.righe); esiste.mod = ora; return esiste; }
+  }
+  const v = { id: uid(), cat: c.id, titolo: "", testo: "", righe: [], stato: 0, voto: 0, tag: [], arch: false, creata: ora, mod: ora, ...voceNuova };
+  v.righe = (v.righe || []).map((r) => ({ id: r.id || uid(), t: r.t, f: !!r.f }));
   D.voci.push(v);
   return v;
 }
 
-function mettiIn(catId, testo) {
-  const c = cat(catId);
-  const v = aggiungiA(c.id, costruisciVoce(c, testo));
-  persisti();
-  return v;
+let inAttesa = "";
+function doveLaMetto(testo) {
+  inAttesa = testo;
+  const sug = suggerisci(D, testo);
+  const prima = sug[0] ? cat(sug[0]) : null;
+  const altre = D.cats.filter((c) => !prima || c.id !== prima.id);
+  foglio(`<div class="dove">
+    <h2 class="f-tit">Dove la metto?</h2>
+    <blockquote class="citazione">${esc(testo.length > 300 ? testo.slice(0, 300) + "…" : testo)}</blockquote>
+    ${prima ? `<button class="consigliata" data-az="casa" data-id="${prima.id}" style="${stileCat(prima)}"><span class="cs-ico">${ico(prima.icona)}</span>
+      <span class="cs-t"><small>Ti consiglio</small><strong>${esc(prima.nome)}</strong></span>${ico("sposta", "cs-freccia")}</button>` : ""}
+    <p class="f-sotto">${prima ? "Oppure scegli tu:" : "Scegli tu dove va:"}</p>
+    <div class="scelte">${altre.map((c) => `<button class="scelta" data-az="casa" data-id="${c.id}" style="${stileCat(c)}"><span>${ico(c.icona)}</span>${esc(c.nome)}</button>`).join("")}</div>
+    ${chiaveIA() ? `<button class="btn ia largo" data-az="ia1">${ico("scintilla")} Lascia fare all'IA</button>` : ""}
+  </div>`);
 }
 
-/* ---- editor di una voce ---- */
-function editor(id) {
-  const v = D.voci.find((x) => x.id === id); if (!v) return;
-  const c = cat(v.cat), st = stati(c);
-  foglio(`<h2>${esc(c.nome)}</h2><form id="fe" data-id="${v.id}">
-    <label for="e-t">${c.tipo === "parole" ? "Parola" : "Titolo"}</label><input id="e-t" value="${esc(v.titolo)}">
-    <label for="e-x">${c.tipo === "parole" ? "Traduzione" : c.tipo === "lista" ? "Note" : "Testo"}</label><textarea id="e-x" rows="${c.tipo === "idea" || c.tipo === "nota" ? 7 : 3}">${esc(v.testo)}</textarea>
-    ${c.tipo === "lista" ? `<label for="e-r">Righe (una per riga)</label><textarea id="e-r" rows="6">${esc((v.righe || []).map((r) => r.t).join("\n"))}</textarea>` : ""}
-    ${st ? `<label for="e-s">Stato</label><select id="e-s">${st.map((s, i) => `<option value="${i}"${(v.stato || 0) === i ? " selected" : ""}>${esc(s)}</option>`).join("")}</select>` : ""}
-    ${c.tipo === "media" ? `<label for="e-v">Voto</label><select id="e-v">${[0, 1, 2, 3, 4, 5].map((n) => `<option value="${n}"${(v.voto || 0) === n ? " selected" : ""}>${n ? "★".repeat(n) : "nessuno"}</option>`).join("")}</select>` : ""}
-    <label for="e-c">Tasca</label><select id="e-c">${D.cats.map((x) => `<option value="${x.id}"${x.id === v.cat ? " selected" : ""}>${esc(x.nome)}</option>`).join("")}</select>
-    <label for="e-g">Etichette (separate da virgola)</label><input id="e-g" value="${esc((v.tag || []).join(", "))}">
-    <div class="fila"><button class="pieno" type="submit">Salva</button><button class="contorno" type="button" data-az="chiudi">Chiudi</button></div>
-    <div class="fila"><button class="contorno" type="button" data-az="archivia">${v.arch ? "Ripristina" : "Archivia"}</button><button class="rosso" type="button" data-az="elimina">Elimina</button></div></form>`);
+function nuovaIn(catId) {
+  const c = catO(catId);
+  const v = aggiungiA(c.id, { titolo: c.tipo === "lista" ? "" : "" });
+  salva();
+  editor(v.id, true);
+}
+function sceltaNuova() {
+  foglio(`<div class="dove"><h2 class="f-tit">Nuova… dove?</h2><div class="scelte grandi">${D.cats.map((c) =>
+    `<button class="scelta" data-az="nuova-in" data-id="${c.id}" style="${stileCat(c)}"><span>${ico(c.icona)}</span>${esc(c.nome)}</button>`).join("")}</div></div>`);
 }
 
-function salvaEditor(f) {
-  const v = D.voci.find((x) => x.id === f.dataset.id); if (!v) return;
-  const c = cat(v.cat);
-  v.titolo = $("#e-t").value.trim(); v.testo = $("#e-x").value.trim();
-  if ($("#e-r")) {
-    const vecchie = new Map((v.righe || []).map((r) => [r.t, r.f]));
-    v.righe = $("#e-r").value.split("\n").map((x) => x.trim()).filter(Boolean).map((t) => ({ t, f: !!vecchie.get(t) }));
+const barra = $("#barra"), scrivi = $("#scrivi");
+function altezzaBarra() { scrivi.style.height = "auto"; scrivi.style.height = Math.min(scrivi.scrollHeight, 140) + "px"; barra.classList.toggle("pieno", !!scrivi.value.trim()); }
+function pulisciBarra() { scrivi.value = ""; altezzaBarra(); }
+scrivi.addEventListener("input", altezzaBarra);
+scrivi.addEventListener("focus", () => barra.classList.add("attiva"));
+scrivi.addEventListener("blur", () => barra.classList.remove("attiva"));
+barra.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const t = scrivi.value.trim();
+  vibra(8);
+  if (!t) { if (vista.n === "cat") nuovaQui(); else sceltaNuova(); return; }
+  if (vista.n === "cat") {
+    const c = cat(vista.id);
+    if (filtro !== "tutti") filtro = "tutti";
+    const v = mettiIn(c.id, t);
+    pulisciBarra();
+    rifai();
+    toast(c.tipo === "lista" ? "Aggiunto alla lista" : "Aggiunta", null);
+    setTimeout(() => { const el = $(`[data-id="${v.id}"]`, app); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); }, 80);
+    return;
   }
-  if ($("#e-s")) v.stato = +$("#e-s").value;
-  if ($("#e-v")) v.voto = +$("#e-v").value;
-  v.tag = $("#e-g").value.split(",").map((x) => x.trim().toLowerCase().replace(/^#/, "")).filter(Boolean);
-  v.cat = $("#e-c").value; v.mod = Date.now();
-  if (!v.titolo && !v.testo && !(v.righe && v.righe.length) && c) { D.voci = D.voci.filter((x) => x !== v); }
-  persisti(); chiudiFoglio(); render();
+  doveLaMetto(t);
+});
+function nuovaQui() {
+  const c = cat(vista.id);
+  if (c.tipo === "lista") {
+    const inp = $(".lista .agg-riga input", app);
+    if (inp) { inp.focus(); return; }
+  }
+  nuovaIn(c.id);
 }
 
-/* ---- tasche: crea e modifica ---- */
+/* ================= EDITOR DI UNA SCHEDA ================= */
+function editor(id, nuova = false) {
+  const v = voce(id); if (!v) return;
+  const c = catO(v.cat), st = statiDi(c);
+  const lab = { lista: "Note sulla lista", media: "Autore, note, dove trovarlo…", parole: "", idea: "Scrivi l'idea", nota: "Scrivi qui" }[c.tipo];
+  const f = foglio(`<div class="ed">
+    <div class="ed-testa">
+      <button class="pill-cat" data-az="sposta">${ico(c.icona)}<span>${esc(c.nome)}</span>${ico("giu")}</button>
+      <span class="spazio"></span>
+      ${chiaveIA() ? `<button class="tondo-s ia-btn" data-az="iasistema" aria-label="Sistema con l'IA">${ico("scintilla")}</button>` : ""}
+      <button class="tondo-s pieno" data-az="chiudi" aria-label="Fatto">${ico("check")}</button>
+    </div>
+    <textarea class="ed-tit" id="e-t" rows="1" placeholder="${c.tipo === "parole" ? "Parola" : c.tipo === "lista" ? "Nome della lista" : "Titolo"}">${esc(v.titolo)}</textarea>
+    ${c.tipo === "parole" ? `<input class="ed-trad" id="e-x" placeholder="Traduzione" value="${esc(v.testo)}" autocomplete="off">` : ""}
+    ${c.tipo === "lista" ? `<label class="ed-lab" for="e-r">Cose della lista, una per riga</label><textarea id="e-r" class="campo" rows="6">${esc(v.righe.map((r) => r.t).join("\n"))}</textarea>` : ""}
+    ${st ? `<label class="ed-lab">Stato</label><div class="segmenti" id="e-s">${st.map((s, i) => `<button data-az="e-stato" data-i="${i}" class="${(v.stato || 0) === i ? "on" : ""}">${esc(s)}</button>`).join("")}</div>` : ""}
+    ${c.tipo === "media" ? `<label class="ed-lab">Voto</label>${stelle(v, true)}` : ""}
+    ${c.tipo !== "parole" ? `<label class="ed-lab" for="e-x">${esc(lab)}</label><textarea id="e-x" class="campo${c.tipo === "idea" || c.tipo === "nota" ? " lungo" : ""}" rows="${c.tipo === "idea" || c.tipo === "nota" ? 7 : 3}">${esc(v.testo)}</textarea>` : ""}
+    <label class="ed-lab" for="e-g">Etichette</label><input id="e-g" class="campo" placeholder="es. regalo, estate" value="${esc((v.tag || []).join(", "))}" autocomplete="off">
+    <p class="ed-info">Creata ${quando(v.creata)}${v.mod - v.creata > 60000 ? ` · modificata ${quando(v.mod)}` : ""}</p>
+    <div class="ed-azioni">
+      <button class="btn sec" data-az="archivia">${ico("archivio")} ${v.arch ? "Ripristina" : "Archivia"}</button>
+      <button class="btn rosso-t" data-az="elimina">${ico("cestino")} Elimina</button>
+    </div>
+  </div>`, { alto: true, stile: stileCat(c), chiusura: () => fineEditor(v.id) });
+  f.dataset.voce = v.id;
+  const tit = $("#e-t", f);
+  const alza = () => { tit.style.height = "auto"; tit.style.height = tit.scrollHeight + "px"; };
+  requestAnimationFrame(alza);
+  tit.addEventListener("input", alza);
+  tit.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); const x = $("#e-x, #e-r", f); if (x) x.focus(); } });
+  f.addEventListener("input", () => leggiEditor(f, v));
+  if (nuova) setTimeout(() => { const el = c.tipo === "lista" ? $("#e-r", f) : tit; el.focus(); }, 380);
+}
+
+function leggiEditor(f, v) {
+  v.titolo = $("#e-t", f).value.replace(/\s*\n\s*/g, " ").trim();
+  const x = $("#e-x", f); if (x) v.testo = x.value.trim();
+  const r = $("#e-r", f);
+  if (r) {
+    const vecchie = new Map(v.righe.map((q) => [q.t, q]));
+    v.righe = r.value.split("\n").map((t) => t.trim()).filter(Boolean).map((t) => { const q = vecchie.get(t); vecchie.delete(t); return q || { id: uid(), t, f: false }; });
+  }
+  v.tag = $("#e-g", f).value.split(",").map((t) => t.trim().toLowerCase().replace(/^#/, "")).filter(Boolean).slice(0, 8);
+  v.mod = Date.now();
+  salva();
+}
+
+function fineEditor(id) {
+  const v = voce(id);
+  if (v && !v.titolo && !v.testo && !v.righe.length) { D.voci = D.voci.filter((x) => x !== v); salva(); }
+  setTimeout(rifai, 60);
+}
+
+function spostaVoce(v, nuovaCat) {
+  const da = catO(v.cat), a = catO(nuovaCat);
+  if (da.id === a.id) return;
+  if (a.tipo === "lista" && da.tipo !== "lista" && !v.righe.length) {
+    const linee = [v.titolo, ...v.testo.split("\n")].map((t) => t.trim()).filter(Boolean);
+    v.righe = linee.map((t) => ({ id: uid(), t, f: false })); v.titolo = ""; v.testo = "";
+  } else if (da.tipo === "lista" && a.tipo !== "lista" && v.righe.length) {
+    v.testo = [v.testo, ...v.righe.map((r) => (r.f ? "✓ " : "") + r.t)].filter(Boolean).join("\n");
+    if (!v.titolo) v.titolo = da.nome;
+    v.righe = [];
+  }
+  if (v.stato > 0 && !STATI_TIPO[a.tipo]) v.stato = 0;
+  v.cat = a.id; v.mod = Date.now();
+  salva();
+}
+
+/* ================= SEZIONI: crea e modifica ================= */
+let ec = null;   // la sezione che si sta modificando (copia)
+function coloreLibero() {
+  const usati = new Set(D.cats.map((c) => c.colore));
+  return Object.keys(COLORI).find((k) => !usati.has(k)) || Object.keys(COLORI)[D.cats.length % 12];
+}
 function editorCat(id) {
-  const c = id ? cat(id) : { nome: "", tipo: "nota", inchiostro: Object.keys(INCHIOSTRI)[D.cats.length % 8], stati: null };
-  const nuovo = !id, st = STATI[c.tipo] ? stati(c) : null;
-  foglio(`<h2>${nuovo ? "Nuovo timbro" : "Modifica tasca"}</h2><form id="fc" data-id="${id || ""}">
-    <label for="c-n">Nome</label><input id="c-n" value="${esc(c.nome)}" maxlength="28" placeholder="Es. Ricette, Regali, Musica…">
-    <label for="c-t">Come ci scrivi dentro</label><select id="c-t" ${nuovo ? "" : "disabled"}>${Object.entries(TIPI).map(([k, n]) => `<option value="${k}"${k === c.tipo ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>
-    <div id="c-st-box"${st || nuovo ? "" : " hidden"}><label for="c-st">I tre stati (separati da virgola)</label><input id="c-st" value="${esc((st || STATI.media).join(", "))}" placeholder="da fare, in corso, fatto"></div>
-    <label>Inchiostro</label><div class="inchiostri">${Object.entries(INCHIOSTRI).map(([k, col]) => `<label><input type="radio" name="ink" value="${k}"${k === c.inchiostro ? " checked" : ""}><span style="--c:${col}"></span><span class="visto">${k}</span></label>`).join("")}</div>
-    <div class="fila"><button class="pieno" type="submit">${nuovo ? "Crea" : "Salva"}</button><button class="contorno" type="button" data-az="chiudi">Chiudi</button></div>
-    ${!nuovo && id !== "sparse" ? `<div class="fila"><button class="rosso" type="button" data-az="eliminacat">Elimina questa tasca</button></div>` : ""}</form>`);
-  const tipoSel = $("#c-t"), box = $("#c-st-box");
-  tipoSel.addEventListener("change", () => { box.hidden = !STATI[tipoSel.value]; });
-  box.hidden = !STATI[tipoSel.value];
+  const c0 = id ? cat(id) : null;
+  ec = c0 ? { ...clona(c0), stati: statiDi(c0) ? [...statiDi(c0)] : null } : { id: null, nome: "", tipo: "lista", colore: coloreLibero(), icona: "stella", size: "half", hidden: false, stati: null };
+  const nuova = !c0;
+  foglio(`<div class="ec">
+    <h2 class="f-tit">${nuova ? "Nuova sezione" : "Modifica sezione"}</h2>
+    <div class="ec-anteprima" id="ec-prev"></div>
+    <label class="ed-lab" for="ec-n">Nome</label>
+    <input id="ec-n" class="campo" maxlength="28" value="${esc(ec.nome)}" placeholder="Es. Ricette, Regali, Musica…" autocomplete="off">
+    ${nuova ? `<label class="ed-lab">Che cosa ci metti dentro</label><div class="tipi">${Object.entries(TIPI).map(([k, t]) =>
+      `<button class="tipo${k === ec.tipo ? " on" : ""}" data-az="ec-tipo" data-k="${k}">${ico(t.ico)}<span><strong>${esc(t.nome)}</strong><small>${esc(t.desc)}</small></span></button>`).join("")}</div>`
+      : `<p class="ed-info">Tipo: ${esc(TIPI[ec.tipo].nome)}</p>`}
+    <label class="ed-lab">Colore</label>
+    <div class="palette">${Object.entries(COLORI).map(([k, v]) => `<button class="${k === ec.colore ? "on" : ""}" data-az="ec-col" data-k="${k}" style="--a:${v.a};--b:${v.b}" aria-label="${v.nome}"></button>`).join("")}</div>
+    <label class="ed-lab">Simbolo</label>
+    <div class="simboli">${ICONE_CAT.map((n) => `<button class="${n === ec.icona ? "on" : ""}" data-az="ec-ico" data-k="${n}" aria-label="${n}">${ico(n)}</button>`).join("")}</div>
+    <label class="ed-lab">Larghezza nella home</label>
+    <div class="segmenti" id="ec-dim"><button data-az="ec-dim" data-k="half" class="${ec.size === "half" ? "on" : ""}">${ico("meta")} Metà riga</button><button data-az="ec-dim" data-k="full" class="${ec.size === "full" ? "on" : ""}">${ico("intera")} Riga intera</button></div>
+    <div id="ec-stati"></div>
+    <button class="btn pri largo grande" data-az="ec-salva">${nuova ? "Crea la sezione" : "Salva"}</button>
+    ${!nuova && id !== "sparse" ? `<button class="btn rosso-t largo" data-az="ec-elimina">${ico("cestino")} Elimina la sezione</button>` : ""}
+  </div>`, { alto: true, classe: "f-ec" });
+  $("#ec-n").addEventListener("input", (e) => { ec.nome = e.target.value; ecAnteprima(); });
+  ecStati(); ecAnteprima();
 }
-
-function salvaCat(f) {
-  const nome = $("#c-n").value.trim(); if (!nome) { avvisa("Dai un nome alla tasca."); return; }
-  const ink = (f.querySelector("input[name=ink]:checked") || {}).value || "nero";
-  const tipo = $("#c-t").value;
-  let st = $("#c-st").value.split(",").map((x) => x.trim()).filter(Boolean);
-  if (st.length !== 3) st = STATI[tipo] || null;
-  if (f.dataset.id) {
-    const c = cat(f.dataset.id); c.nome = nome; c.inchiostro = ink; if (STATI[c.tipo]) c.stati = st;
+function ecAnteprima() {
+  const f = foglioInCima(); if (!f) return;
+  f.setAttribute("style", stileCat(ec));
+  $("#ec-prev", f).innerHTML = `<div class="griglia mini">${htmlTile({ ...ec, id: ec.id || "anteprima", nome: ec.nome || "Nuova sezione" }, 0, { finto: true })}</div>`;
+}
+function ecStati() {
+  const box = $("#ec-stati"); if (!box) return;
+  if (!STATI_TIPO[ec.tipo]) { box.innerHTML = ""; return; }
+  const st = ec.stati && ec.stati.length === 3 ? ec.stati : STATI_TIPO[ec.tipo];
+  box.innerHTML = `<label class="ed-lab">I tre passaggi</label><div class="tre">${st.map((s, i) => `<input class="campo" data-i="${i}" value="${esc(s)}" maxlength="20">`).join(`<span>${ico("sposta")}</span>`)}</div>`;
+  $$("input", box).forEach((inp) => inp.addEventListener("input", () => { ec.stati = $$("input", box).map((x) => x.value.trim() || STATI_TIPO[ec.tipo][+x.dataset.i]); }));
+}
+function salvaCat() {
+  const nome = (ec.nome || "").trim();
+  if (!nome) { toast("Dai un nome alla sezione"); $("#ec-n").focus(); return; }
+  const dati = { nome, colore: ec.colore, icona: ec.icona, size: ec.size };
+  let id = ec.id;
+  if (id) {
+    Object.assign(cat(id), dati);
+    if (STATI_TIPO[cat(id).tipo]) cat(id).stati = ec.stati && ec.stati.length === 3 ? ec.stati : STATI_TIPO[cat(id).tipo];
   } else {
-    D.cats.splice(D.cats.findIndex((x) => x.id === "sparse"), 0, { id: uid(), nome, tipo, inchiostro: ink, ...(STATI[tipo] ? { stati: st } : {}) });
+    id = uid();
+    const nuova = { id, tipo: ec.tipo, hidden: false, ...dati };
+    if (STATI_TIPO[ec.tipo]) nuova.stati = ec.stati && ec.stati.length === 3 ? ec.stati : clona(STATI_TIPO[ec.tipo]);
+    let dopo = -1;
+    D.cats.forEach((c, i) => { if (!c.hidden) dopo = i; });
+    D.cats.splice(dopo + 1, 0, nuova);   // dopo l'ultima sezione visibile
   }
-  persisti(); chiudiFoglio(); render();
-}
-
-/* ---- cerca ---- */
-function cerca() {
-  foglio(`<h2>Cerca</h2><input id="q" type="search" placeholder="Parola, titolo, etichetta…" autocomplete="off"><div id="ris"></div>`, true);
-  const q = $("#q"); q.focus();
-  q.addEventListener("input", () => {
-    const t = q.value.trim().toLowerCase();
-    const trovate = t ? D.voci.filter((v) => [v.titolo, v.testo, (v.tag || []).join(" "), (v.righe || []).map((r) => r.t).join(" "), cat(v.cat).nome].join(" ").toLowerCase().includes(t)) : [];
-    $("#ris").innerHTML = t ? (trovate.length ? trovate.slice(0, 40).map((v) => biglietto(v, true)).join("") : `<p class="vuota">Niente con «${esc(q.value.trim())}».</p>`) : "";
+  salva(); vibra(10);
+  chiudi(1, () => {
+    if (vista.n === "cat") { transizione(() => render()); return; }
+    rifai();
+    pulsa(id);
   });
 }
-
-/* ---- impostazioni ---- */
-function impostazioni() {
-  const k = chiaveIA();
-  foglio(`<h2>Altro</h2>
-    <h4>Intelligenza artificiale ✦</h4>
-    ${k ? `<p class="piccolo">Collegata (chiave ${esc(chiaveCorta())}). Il testo delle note viene mandato a Google solo quando premi un pulsante con ✦.</p><div class="fila"><button class="contorno" data-az="scollega">Scollega l'IA</button></div>`
-        : `<p class="piccolo">Facoltativa. Serve una chiave gratuita di Google: vai su aistudio.google.com/apikey, creala e incollala qui. Resta solo su questo telefono. Con l'IA, dalle note scritte di getto escono schede già ordinate.</p>
-           <input id="k" placeholder="Incolla qui la chiave (AIza…)" autocomplete="off" autocapitalize="off" spellcheck="false"><div class="fila"><button class="pieno" data-az="collega">Collega</button></div>`}
-    <h4>Copia di sicurezza</h4>
-    <p class="piccolo">Le tue note stanno solo su questo telefono. Scarica ogni tanto una copia; la chiave dell'IA non ci finisce dentro.</p>
-    <div class="fila"><button class="contorno" data-az="esporta">Scarica copia</button><button class="contorno" data-az="importa">Ripristina da copia</button></div>
-    <input id="file" type="file" accept="application/json,.json" hidden>
-    <div class="fila"><button class="pieno" data-az="chiudi">Chiudi</button></div>`);
-  $("#file").addEventListener("change", (e) => ripristina(e.target.files[0]));
+async function eliminaCat(id) {
+  const c = cat(id), n = D.voci.filter((v) => v.cat === id).length;
+  const ok = await chiedi(`Eliminare «${c.nome}»?`, n ? `Le sue ${n} schede non si perdono: le sposto in «${catO("sparse").nome}».` : "La sezione è vuota.", { si: "Elimina", pericolo: true });
+  if (!ok) return;
+  D.voci.forEach((v) => { if (v.cat === id) v.cat = "sparse"; });
+  D.cats = D.cats.filter((x) => x.id !== id);
+  salva();
+  const i = strati.findIndex((s) => s.tipo === "cat" && s.id === id);
+  const quanti = i >= 0 ? strati.length - i : 1;
+  chiudi(quanti, () => { vista = { n: "home" }; render(); toast(`«${c.nome}» eliminata`); });
 }
 
+function pulsa(id) {
+  const el = $(`.cella[data-id="${id}"] .tile`, app);
+  if (!el || pocoMoto()) return;
+  el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  el.animate([{ transform: "scale(1)" }, { transform: "scale(1.06)" }, { transform: "scale(1)" }], { duration: 600, easing: MOLLA });
+}
+
+/* ================= HOME: personalizza ================= */
+function entraModifica() {
+  if (inModifica) return;
+  inModifica = true; vibra(14);
+  spingi({ tipo: "modifica", chiudi: () => { inModifica = false; flip(app, ".cella[data-k]", render); } });
+  flip(app, ".cella[data-k]", render);
+}
+function spostaCat(id, dove) {
+  const c = cat(id), i = D.cats.indexOf(c);
+  D.cats.splice(i, 1);
+  if (dove === "cima") D.cats.unshift(c); else D.cats.push(c);
+  salva();
+}
+function azioniTile(id) {
+  const c = cat(id); if (!c) return;
+  vibra(14);
+  foglio(`<div class="at">
+    <div class="at-testa"><span class="at-ico">${ico(c.icona)}</span><div><h2>${esc(c.nome)}</h2><p>${esc(TIPI[c.tipo].nome)}</p></div></div>
+    <div class="menu">
+      ${c.hidden ? "" : `<button data-az="at-cima">${ico("cima")}<span>Fissa in cima</span></button>
+      <button data-az="at-fondo">${ico("fondo")}<span>Sposta in fondo</span></button>
+      <div class="menu-riga">${ico("intera")}<span>Larghezza</span><div class="segmenti mini"><button data-az="at-dim" data-k="half" class="${c.size === "half" ? "on" : ""}">Metà</button><button data-az="at-dim" data-k="full" class="${c.size === "full" ? "on" : ""}">Intera</button></div></div>`}
+      <button data-az="at-nascondi">${ico(c.hidden ? "occhio" : "nascosto")}<span>${c.hidden ? "Rimetti nella home" : "Nascondi dalla home"}</span></button>
+      <button data-az="at-modifica">${ico("penna")}<span>Nome, colore e simbolo…</span></button>
+      ${inModifica ? "" : `<button data-az="at-personalizza">${ico("griglia")}<span>Personalizza tutta la home</span></button>`}
+    </div></div>`, { stile: stileCat(c), classe: "f-at" }).dataset.cat = id;
+}
+function dopoAzioneTile(muta) {
+  chiudi(1, () => { muta(); salva(); flip(app, ".cella[data-k]", render); });
+}
+
+/* --- trascinare i riquadri --- */
+let drag = null;
+function iniziaDrag(e, maniglia) {
+  const cella = maniglia.closest(".cella");
+  if (!cella || !cella.parentElement.matches("#griglia")) return;
+  e.preventDefault();
+  const r = cella.getBoundingClientRect();
+  drag = { cella, griglia: cella.parentElement, id: e.pointerId, ox: e.clientX - r.left, oy: e.clientY - r.top, x: e.clientX, y: e.clientY, pausa: 0 };
+  try { maniglia.setPointerCapture(e.pointerId); } catch { /* niente */ }
+  cella.classList.add("trascina");
+  vibra(16);
+  posizionaDrag();
+  drag.raf = requestAnimationFrame(scorriDrag);
+}
+function posizionaDrag() {
+  const c = drag.cella;
+  c.style.transform = "none";
+  const r = c.getBoundingClientRect();
+  c.style.transform = `translate(${drag.x - drag.ox - r.left}px, ${drag.y - drag.oy - r.top}px)`;
+}
+function controllaScambio() {
+  if (Date.now() < drag.pausa) return;
+  const altre = $$(".cella[data-id]", drag.griglia).filter((x) => x !== drag.cella);
+  const sopra = altre.find((x) => { const r = x.getBoundingClientRect(); return drag.x > r.left && drag.x < r.right && drag.y > r.top && drag.y < r.bottom; });
+  if (!sopra) return;
+  const tutte = $$(".cella[data-id]", drag.griglia), iD = tutte.indexOf(drag.cella), iS = tutte.indexOf(sopra);
+  flip(drag.griglia, ".cella[data-id]:not(.trascina)", () => { if (iD < iS) sopra.after(drag.cella); else sopra.before(drag.cella); });
+  posizionaDrag();
+  drag.pausa = Date.now() + 260;
+  vibra(6);
+}
+function scorriDrag() {
+  if (!drag) return;
+  const v = drag.y < 90 ? -10 : drag.y > innerHeight - 140 ? 10 : 0;
+  if (v) { scrollBy(0, v); posizionaDrag(); controllaScambio(); }
+  drag.raf = requestAnimationFrame(scorriDrag);
+}
+document.addEventListener("pointermove", (e) => {
+  if (!drag || e.pointerId !== drag.id) return;
+  drag.x = e.clientX; drag.y = e.clientY;
+  posizionaDrag(); controllaScambio();
+});
+function fineDrag(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  drag.x = e.clientX; drag.y = e.clientY; drag.pausa = 0;
+  controllaScambio();
+  const d = drag; drag = null;
+  cancelAnimationFrame(d.raf);
+  const da = d.cella.style.transform;
+  d.cella.style.transform = "";
+  d.cella.classList.remove("trascina");
+  if (!pocoMoto()) d.cella.animate([{ transform: da }, { transform: "none" }], { duration: 380, easing: MOLLA });
+  const ordine = $$(".cella[data-id]", d.griglia).map((x) => x.dataset.id);
+  D.cats = [...ordine.map(cat), ...D.cats.filter((c) => c.hidden)];
+  salva(); vibra(8); bloccaClick(300);
+}
+document.addEventListener("pointerup", fineDrag);
+document.addEventListener("pointercancel", fineDrag);
+
+/* --- tenere premuto su un riquadro --- */
+let premi = null;
+document.addEventListener("pointerdown", (e) => {
+  const man = e.target.closest(".c-man");
+  if (man && inModifica) { iniziaDrag(e, man); return; }
+  const tile = e.target.closest(".tile[data-az]");
+  if (!tile || inModifica || e.button > 0) return;
+  premi = { x: e.clientX, y: e.clientY, t: setTimeout(() => { premi = null; bloccaClick(700); azioniTile(tile.closest(".cella").dataset.id); }, 480) };
+});
+const lascia = () => { if (premi) { clearTimeout(premi.t); premi = null; } };
+document.addEventListener("pointermove", (e) => { if (premi && Math.hypot(e.clientX - premi.x, e.clientY - premi.y) > 10) lascia(); });
+document.addEventListener("pointerup", lascia);
+document.addEventListener("pointercancel", lascia);
+addEventListener("scroll", lascia, { passive: true });
+document.addEventListener("contextmenu", (e) => { if (e.target.closest(".tile, .riga, .card-in")) e.preventDefault(); });
+
+/* ================= LISTE ================= */
+function aggiornaAnello(v) {
+  const el = $(`.lista[data-id="${v.id}"]`, app); if (!el) return;
+  const tot = v.righe.length, fatte = v.righe.filter((r) => r.f).length;
+  $(".a-su", el).style.strokeDashoffset = 100 - (tot ? (fatte / tot) * 100 : 0);
+  const pieno = tot && fatte === tot;
+  $(".anello", el).classList.toggle("pieno", !!pieno);
+  $(".anello span", el).innerHTML = pieno ? ico("check") : `${fatte}/${tot}`;
+  $(".l-tit p", el).textContent = tot - fatte ? `${tot - fatte} da spuntare` : tot ? "Tutto fatto, bravo!" : "Lista vuota";
+  const hs = $(".hero-stat"); if (hs) hs.textContent = statistiche(catO(v.cat));
+}
+function rifaiLista(id) {
+  const v = voce(id), el = $(`.lista[data-id="${id}"]`, app);
+  if (!el || !v) return;
+  const fuoco = document.activeElement && el.contains(document.activeElement) && document.activeElement.matches("input") ? document.activeElement.value : null;
+  flip($("#voci"), ".riga-box", () => { el.outerHTML = htmlLista(v, catO(v.cat)); });
+  if (fuoco !== null) { const inp = $(`.lista[data-id="${id}"] .agg-riga input`, app); if (inp) { inp.value = fuoco; inp.focus(); } }
+}
+function spunta(box) {
+  const v = voce(box.dataset.id); if (!v) return;
+  const r = v.righe.find((x) => x.id === box.dataset.r); if (!r) return;
+  r.f = !r.f; v.mod = Date.now(); salva();
+  box.classList.toggle("f", r.f);
+  vibra(r.f ? 10 : 6);
+  aggiornaAnello(v);
+  if (r.f && v.righe.every((x) => x.f)) {
+    const a = $(`.lista[data-id="${v.id}"] .anello`, app);
+    if (a) { const q = a.getBoundingClientRect(), k = col(catO(v.cat)); coriandoli(q.left + q.width / 2, q.top + q.height / 2, [k.a, k.b, "#ffffff", "#FFD54A"]); }
+    vibra([12, 60, 18]);
+  }
+  clearTimeout(timerListe.get(v.id));
+  timerListe.set(v.id, setTimeout(() => rifaiLista(v.id), 800));
+}
+
+/* ================= ELIMINARE / ARCHIVIARE (con Annulla) ================= */
+function eliminaVoce(v, el) {
+  const i = D.voci.indexOf(v); if (i < 0) return;
+  D.voci.splice(i, 1); salva(); vibra(12);
+  const fatto = () => rifai();
+  if (el) collassa(el, fatto); else fatto();
+  toast("Scheda eliminata", "Annulla", () => { D.voci.splice(Math.min(i, D.voci.length), 0, v); salva(); rifai(); });
+}
+function archiviaVoce(v, el) {
+  v.arch = !v.arch; salva(); vibra(10);
+  const fatto = () => rifai();
+  if (el) collassa(el, fatto); else fatto();
+  toast(v.arch ? "Archiviata" : "Rimessa tra le attive", "Annulla", () => { v.arch = !v.arch; salva(); rifai(); });
+}
+function azioneScorri(par, dir) {
+  if (par.dataset.tipo === "voce") {
+    const v = voce(par.dataset.id); if (!v) return;
+    if (dir === "destra") archiviaVoce(v, par); else eliminaVoce(v, par);
+  } else if (par.dataset.tipo === "riga") {
+    const v = voce(par.dataset.id); if (!v) return;
+    if (dir === "destra") {
+      $(".riga", par).style.transform = "";
+      par.classList.remove("oltre", "scorrendo");
+      spunta(par);
+    } else {
+      const i = v.righe.findIndex((r) => r.id === par.dataset.r); if (i < 0) return;
+      const [r] = v.righe.splice(i, 1); v.mod = Date.now(); salva(); vibra(10);
+      collassa(par, () => { par.remove(); aggiornaAnello(v); });
+      toast(`«${r.t}» tolto`, "Annulla", () => { v.righe.splice(i, 0, r); salva(); rifaiLista(v.id); aggiornaAnello(v); });
+    }
+  }
+}
+
+/* ================= CERCA ================= */
+function evidenzia(testo, q) {
+  if (!q) return esc(testo);
+  const low = testo.toLowerCase(), ql = q.toLowerCase();
+  let out = "", i = 0, j;
+  while ((j = low.indexOf(ql, i)) >= 0) { out += esc(testo.slice(i, j)) + "<mark>" + esc(testo.slice(j, j + q.length)) + "</mark>"; i = j + q.length; }
+  return out + esc(testo.slice(i));
+}
+function cerca() {
+  const f = foglio(`<div class="cerca"><div class="cerca-box">${ico("cerca")}<input id="q" type="search" placeholder="Cerca in tutte le note" autocomplete="off" enterkeyhint="search"></div>
+    <div id="ris" class="ris"><p class="ris-vuoto">Titoli, testi, liste, etichette…</p></div></div>`, { alto: true });
+  const q = $("#q", f);
+  setTimeout(() => q.focus(), 350);
+  const cerca = () => {
+    const t = q.value.trim(), tl = t.toLowerCase();
+    if (!t) { $("#ris", f).innerHTML = `<p class="ris-vuoto">Titoli, testi, liste, etichette…</p>`; return; }
+    const trovate = D.voci.filter((v) => [v.titolo, v.testo, v.tag.join(" "), v.righe.map((r) => r.t).join(" ")].join(" ").toLowerCase().includes(tl))
+      .sort((a, b) => (a.arch - b.arch) || b.mod - a.mod).slice(0, 50);
+    $("#ris", f).innerHTML = trovate.length ? trovate.map((v) => {
+      const c = catO(v.cat);
+      const riga = v.righe.find((r) => r.t.toLowerCase().includes(tl));
+      let sotto = riga ? riga.t : v.testo && v.testo.toLowerCase().includes(tl) ? v.testo : "";
+      if (sotto.length > 90) { const p = Math.max(0, sotto.toLowerCase().indexOf(tl) - 30); sotto = (p ? "…" : "") + sotto.slice(p, p + 90) + "…"; }
+      return `<button class="rec" data-az="apri" data-id="${v.id}" style="${stileCat(c)}"><span class="rec-ico">${ico(c.icona)}</span>
+        <span class="rec-t"><strong>${evidenzia(titoloVoce(v), t)}</strong><small>${esc(c.nome)}${v.arch ? " · archiviata" : ""}${sotto ? " · " + evidenzia(sotto, t) : ""}</small></span></button>`;
+    }).join("") : `<p class="ris-vuoto">Niente con «${esc(t)}».</p>`;
+  };
+  q.addEventListener("input", cerca);
+}
+
+/* ================= RIPASSO DELLE PAROLE ================= */
+let rip = null;
+function ripasso(c) {
+  const carte = D.voci.filter((v) => v.cat === c.id && !v.arch && v.stato !== 2).sort(() => Math.random() - 0.5).slice(0, 20);
+  if (!carte.length) { toast("Non ci sono parole da ripassare"); return; }
+  rip = { c, carte, i: 0, giuste: 0 };
+  foglio(`<div class="ripasso" id="rip"></div>`, { alto: true, stile: stileCat(c), classe: "f-rip", chiusura: () => { rip = null; setTimeout(rifai, 50); } });
+  disegnaRipasso();
+}
+function disegnaRipasso() {
+  const box = $("#rip"); if (!box || !rip) return;
+  const { carte, i } = rip;
+  if (i >= carte.length) {
+    box.innerHTML = `<div class="rip-fine"><div class="rip-grande">${rip.giuste}/${carte.length}</div><h2 class="f-tit">${rip.giuste === carte.length ? "Perfetto!" : "Ripasso finito"}</h2>
+      <p class="f-testo">Le parole che sapevi sono salite di un passo.</p><button class="btn pri largo grande" data-az="chiudi">Fine</button></div>`;
+    if (rip.giuste === carte.length) { const r = box.getBoundingClientRect(); coriandoli(r.left + r.width / 2, r.top + 120, [col(rip.c).a, col(rip.c).b, "#fff"]); }
+    return;
+  }
+  const v = carte[i];
+  box.innerHTML = `<div class="rip-barra"><span style="width:${(i / carte.length) * 100}%"></span></div><p class="rip-conto">${i + 1} di ${carte.length}</p>
+    <button class="carta-r" data-az="gira"><span class="faccia fronte"><small>Che cosa vuol dire?</small><strong>${esc(v.titolo)}</strong><em>tocca per girare</em></span>
+      <span class="faccia retro"><small>${esc(v.titolo)}</small><strong>${esc(v.testo || "(nessuna traduzione scritta)")}</strong></span></button>
+    <div class="rip-bottoni"><button class="btn sec" data-az="nonso">Ancora no</button><button class="btn pri" data-az="so">La so!</button></div>`;
+}
+
+/* ================= IMPOSTAZIONI E COPIE ================= */
+function puoCondividere() {
+  try { return !!(navigator.canShare && navigator.canShare({ files: [new File(["{}"], "prova.txt", { type: "text/plain" })] })); } catch { return false; }
+}
+function impostazioni() {
+  const k = chiaveIA();
+  const ultima = PREF.ultimaCopia ? `Ultima copia: ${quando(PREF.ultimaCopia)}.` : "Non hai ancora salvato nessuna copia.";
+  foglio(`<div class="imp">
+    <h2 class="f-tit">Impostazioni</h2>
+    <div class="gruppo"><h4>Aspetto</h4>
+      <div class="riga-imp"><span>${ico("luna")} Tema</span><div class="segmenti mini">${[["auto", "Auto"], ["notte", "Scuro"], ["giorno", "Chiaro"]].map(([v, n]) => `<button data-az="tema" data-k="${v}" class="${PREF.tema === v ? "on" : ""}">${n}</button>`).join("")}</div></div>
+      <div class="riga-imp"><span>${ico("vibra")} Vibrazione al tocco</span><button class="interr${PREF.vibra ? " on" : ""}" data-az="vibra" role="switch" aria-checked="${PREF.vibra}" aria-label="Vibrazione"></button></div>
+      <button class="riga-imp freccia" data-az="personalizza">${ico("griglia")}<span>Personalizza la home</span>${ico("indietro", "giro")}</button>
+    </div>
+    <div class="gruppo"><h4>Copia di sicurezza</h4>
+      <p class="nota-imp">Le tue note stanno solo su questo telefono. Salva ogni tanto una copia: ti serve se cambi telefono o se cancelli i dati di Chrome. ${esc(ultima)}</p>
+      <div class="due"><button class="btn pri" data-az="esporta">${ico("scarica")} Salva copia</button>${puoCondividere() ? `<button class="btn sec" data-az="condividi">${ico("condividi")} Manda a…</button>` : ""}</div>
+      <button class="btn sec largo" data-az="importa">${ico("carica")} Ripristina da una copia</button>
+      <input type="file" id="file" hidden>
+    </div>
+    <div class="gruppo"><h4>Intelligenza artificiale</h4>
+      ${k ? `<p class="nota-imp"><b class="ok">${ico("check")} Collegata</b> (chiave ${esc(chiaveCorta())}). Il testo parte verso Google solo quando premi un pulsante con ${ico("scintilla", "in-linea")}.</p>
+        <button class="btn rosso-t largo" data-az="scollega">Scollega l'IA</button>`
+      : `<p class="nota-imp">Facoltativa. Con l'IA, quello che scrivi di getto diventa una scheda ordinata e finisce nella sezione giusta. Serve una chiave gratuita di Google: apri <b>aistudio.google.com/apikey</b>, creala e incollala qui. Resta solo su questo telefono.</p>
+        <input id="k" class="campo" placeholder="Incolla qui la chiave (AIza…)" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <button class="btn pri largo" data-az="collega">${ico("chiave")} Collega</button>`}
+    </div>
+    <p class="versione">Note · versione 2 · ${D.voci.length} ${D.voci.length === 1 ? "scheda" : "schede"} in ${D.cats.length} sezioni</p>
+  </div>`, { alto: true });
+  $("#file").addEventListener("change", (e) => { const fl = e.target.files[0]; e.target.value = ""; ripristina(fl); });
+}
+
+function fileCopia(ext) {
+  const testo = JSON.stringify({ app: "Note", salvata: new Date().toISOString(), ...D }, null, 1);
+  const nome = `note-copia-${new Date().toISOString().slice(0, 10)}.${ext}`;
+  return { testo, nome };
+}
 function esporta() {
-  const blob = new Blob([JSON.stringify(D, null, 1)], { type: "application/json" });
+  const { testo, nome } = fileCopia("json");
+  const blob = new Blob([testo], { type: "application/json" });
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob); a.download = `bollo-copia-${new Date().toISOString().slice(0, 10)}.json`;
-  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-  avvisa("Copia scaricata.");
+  a.href = URL.createObjectURL(blob); a.download = nome;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  PREF.ultimaCopia = Date.now(); salvaPref();
+  vibra(10);
+  toast(`Copia salvata nei Download: ${nome}`, null, null, 5000);
+}
+async function condividiCopia() {
+  const { testo, nome } = fileCopia("txt");   // Android accetta solo alcuni tipi: un .txt va bene ovunque
+  const file = new File([testo], nome, { type: "text/plain" });
+  try {
+    await navigator.share({ files: [file], title: "Copia di Note" });
+    PREF.ultimaCopia = Date.now(); salvaPref();
+    toast("Copia inviata");
+  } catch (e) { if (e.name !== "AbortError") toast("Non riesco a condividere: usa «Salva copia»."); }
 }
 async function ripristina(file) {
   if (!file) return;
-  try {
-    const j = JSON.parse(await file.text());
-    if (!datiValidi(j)) throw new Error("no");
-    if (!confirm(`Questa copia ha ${j.voci.length} schede. Sostituisce tutto quello che c'è ora. Procedo?`)) return;
-    D = sistema(j); persisti(); vista = { n: "home" }; chiudiFoglio(); render(); avvisa("Copia ripristinata.");
-  } catch { avvisa("Questo file non sembra una copia di Bollo."); }
+  let j;
+  try { j = JSON.parse(await file.text()); } catch { j = null; }
+  if (!datiValidi(j)) { toast("Questo file non è una copia di Note."); return; }
+  const nuovi = normalizza(j);
+  const ok = await chiedi("Ripristinare questa copia?", `Contiene ${nuovi.voci.length} ${nuovi.voci.length === 1 ? "scheda" : "schede"} in ${nuovi.cats.length} sezioni. Prende il posto di quello che c'è adesso (puoi annullare subito dopo).`, { si: "Ripristina" });
+  if (!ok) return;
+  const prima = D;
+  try { localStorage.setItem(CHIAVE_PRIMA, JSON.stringify(prima)); } catch { /* pazienza */ }
+  D = nuovi; salva();
+  chiudi(strati.length, () => {
+    vista = { n: "home" }; inModifica = false; entrata = true; render();
+    toast("Copia ripristinata", "Annulla", () => { D = prima; salva(); entrata = true; render(); toast("Tornato com'era prima"); }, 8000);
+  });
 }
 
-/* ---- IA: anteprima e conferma ---- */
-let proposte = null;   // { voci, originali: [id|null], }
-async function iaOrganizza(testi, originali) {
-  foglio(`<h2 class="attesa">✦ Ci penso…</h2><p class="piccolo">Sto leggendo ${testi.length > 1 ? "le tue note" : "la tua nota"}. Non cambio niente senza il tuo OK.</p>`);
+/* ================= IA ================= */
+let proposte = null;
+function attesaIA(f, testo) {
+  $(".f-corpo", f).innerHTML = `<div class="attesa"><canvas class="nodo-attesa" width="120" height="120"></canvas><h2 class="f-tit">${esc(testo)}</h2><p class="f-testo">Non cambio niente senza il tuo ok.</p></div>`;
+  nodoSu($(".nodo-attesa", f), { gira: true, spess: 0.1 });
+}
+function erroreIA(f, e) {
+  $(".f-corpo", f).innerHTML = `<div class="attesa"><div class="v-ico">${ico("scintilla")}</div><h2 class="f-tit">Non ci sono riuscito</h2><p class="f-testo">${esc(e.message || "Errore")}</p><button class="btn sec largo" data-az="chiudi">Ok</button></div>`;
+}
+async function iaOrganizza(f, testi, originali, pulisci) {
+  attesaIA(f, "Ci penso…");
   try {
     const voci = await organizzaConIA(D, testi);
+    if (!f.isConnected) return;
     if (!voci.length) throw new ErroreIA("vuoto", "L'IA non ha proposto niente. Riprova o scegli tu.");
-    proposte = { voci, originali, testi };
-    anteprimaIA();
-  } catch (e) {
-    foglio(`<h2>Non ci sono riuscito</h2><p>${esc(e.message || "Errore")}</p><div class="fila"><button class="pieno" data-az="chiudi">Ok</button></div>`);
-  }
-}
-function anteprimaIA() {
-  const opzioni = (v) => D.cats.map((c) => `<option value="${c.id}"${(v.categoria || (v.nuova ? "" : "sparse")) === c.id ? " selected" : ""}>${esc(c.nome)}</option>`).join("")
-    + (v.nuova ? `<option value="nuova"${!v.categoria ? " selected" : ""}>＋ Nuova tasca: ${esc(v.nuova)}</option>` : "");
-  foglio(`<h2>✦ Ecco come le metterei</h2>${proposte.voci.map((v, i) => `<div class="voce-ia" data-i="${i}">
-      <input data-k="titolo" value="${esc(v.titolo)}" aria-label="Titolo">
-      ${v.righe.length || v.testo ? `<div class="riassunto">${esc(v.righe.length ? v.righe.map((r) => "• " + r).join("\n") : v.testo)}</div>` : ""}
-      <select data-k="cat" aria-label="Tasca">${opzioni(v)}</select></div>`).join("")}
-    <div class="fila"><button class="pieno" data-az="confermaia">Conferma</button><button class="contorno" data-az="chiudi">Annulla</button></div>`, true);
+    proposte = { voci, originali, pulisci };
+    const opz = (p) => D.cats.map((c) => `<option value="${c.id}"${(p.categoria || (p.nuova ? "" : "sparse")) === c.id ? " selected" : ""}>${esc(c.nome)}</option>`).join("")
+      + (p.nuova ? `<option value="nuova"${!p.categoria ? " selected" : ""}>＋ Nuova sezione: ${esc(p.nuova)}</option>` : "");
+    $(".f-corpo", f).innerHTML = `<div class="proposte"><h2 class="f-tit">${ico("scintilla")} Ecco la mia proposta</h2>
+      <p class="f-testo">Cambia quello che vuoi. Niente è salvato finché non confermi.</p>
+      ${voci.map((p, i) => { const c = cat(p.categoria) || catO("sparse"); return `<div class="prop" data-i="${i}" style="${stileCat(c)}">
+        <input class="prop-t" value="${esc(p.titolo)}" aria-label="Titolo">
+        ${p.righe.length || p.testo ? `<p class="prop-x">${esc(p.righe.length ? p.righe.map((r) => "• " + r).join("\n") : p.testo)}</p>` : ""}
+        <label class="prop-cat">${ico("sposta")}<select aria-label="Sezione">${opz(p)}</select></label></div>`; }).join("")}
+      <div class="f-bottoni"><button class="btn sec" data-az="chiudi">Annulla</button><button class="btn pri" data-az="confermaia">${ico("check")} Conferma</button></div></div>`;
+    $$(".prop select", f).forEach((s) => s.addEventListener("change", () => { const c = cat(s.value); if (c) s.closest(".prop").setAttribute("style", stileCat(c)); }));
+  } catch (e) { if (f.isConnected) erroreIA(f, e); }
 }
 function confermaIA() {
-  const ora = Date.now(); let n = 0;
-  const create = {};
-  document.querySelectorAll(".voce-ia").forEach((box) => {
+  const f = foglioInCima(); if (!f || !proposte) return;
+  const create = {}; let n = 0;
+  $$(".prop", f).forEach((box) => {
     const p = proposte.voci[+box.dataset.i];
-    let id = box.querySelector("[data-k=cat]").value;
+    let id = $("select", box).value;
     if (id === "nuova") {
-      if (!create[p.nuova]) { create[p.nuova] = uid(); D.cats.splice(D.cats.findIndex((x) => x.id === "sparse"), 0, { id: create[p.nuova], nome: p.nuova, tipo: p.righe.length ? "lista" : "nota", inchiostro: Object.keys(INCHIOSTRI)[D.cats.length % 8] }); }
+      if (!create[p.nuova]) {
+        create[p.nuova] = uid();
+        const tipo = p.righe.length ? "lista" : "nota";
+        D.cats.push({ id: create[p.nuova], nome: p.nuova, tipo, colore: coloreLibero(), icona: TIPI[tipo].ico, size: "half", hidden: false });
+      }
       id = create[p.nuova];
     }
-    const c = cat(id), titolo = box.querySelector("[data-k=titolo]").value.trim() || p.titolo;
-    const righe = (c.tipo === "lista" ? (p.righe.length ? p.righe : [titolo]) : []).map((t) => ({ t, f: false }));
-    const testo = c.tipo === "lista" ? "" : p.testo || (p.righe.length ? p.righe.join("\n") : "");
-    aggiungiA(c.id, { titolo: c.tipo === "lista" ? "" : titolo, testo, righe, tag: p.tag, creata: ora, mod: ora });
+    const c = catO(id), titolo = $(".prop-t", box).value.trim() || p.titolo;
+    const righe = c.tipo === "lista" ? (p.righe.length ? p.righe : [titolo]).map((t) => ({ id: uid(), t, f: false })) : [];
+    const testo = c.tipo === "lista" ? "" : p.testo || p.righe.join("\n");
+    aggiungiA(c.id, { titolo: c.tipo === "lista" ? "" : titolo, testo, righe, tag: p.tag });
     n++;
   });
   proposte.originali.forEach((id) => { if (id) D.voci = D.voci.filter((v) => v.id !== id); });
-  if (proposte.pulisci) $("#scrivi").value = "";
-  persisti(); proposte = null; chiudiFoglio(); render(); avvisa(`Fatto: ${n} ${n === 1 ? "scheda ordinata" : "schede ordinate"}.`);
+  if (proposte.pulisci) pulisciBarra();
+  proposte = null; salva(); vibra([10, 40, 10]);
+  chiudi(1, () => { rifai(); toast(`Fatto: ${n} ${n === 1 ? "scheda sistemata" : "schede sistemate"}`); });
+}
+async function iaSistema() {
+  const ed = foglioInCima(); if (!ed || !ed.dataset.voce) return;
+  const v = voce(ed.dataset.voce), c = catO(v.cat);
+  const f = foglio(`<div></div>`, { stile: stileCat(c) });
+  attesaIA(f, "Sistemo la nota…");
+  try {
+    const p = await sistemaConIA(c, v);
+    if (!f.isConnected) return;
+    proposte = { una: p, id: v.id };
+    $(".f-corpo", f).innerHTML = `<div class="proposte"><h2 class="f-tit">${ico("scintilla")} Così è più chiara</h2>
+      <div class="prop" style="${stileCat(c)}"><strong class="prop-tt">${esc(p.titolo)}</strong>
+      ${p.righe.length || p.testo ? `<p class="prop-x">${esc(c.tipo === "lista" && p.righe.length ? p.righe.map((r) => "• " + r).join("\n") : p.testo || p.righe.join("\n"))}</p>` : ""}
+      ${p.tag.length ? `<p class="prop-tag">${p.tag.map((t) => "#" + esc(t)).join(" ")}</p>` : ""}</div>
+      <div class="f-bottoni"><button class="btn sec" data-az="chiudi">Lascia com'era</button><button class="btn pri" data-az="usaia">${ico("check")} Usa questa</button></div></div>`;
+  } catch (e) { if (f.isConnected) erroreIA(f, e); }
+}
+function usaIA() {
+  if (!proposte || !proposte.una) return;
+  const { una: p, id } = proposte; proposte = null;
+  const v = voce(id), c = catO(v.cat);
+  if (c.tipo === "lista") {
+    if (p.righe.length) { const vecchie = new Map(v.righe.map((r) => [r.t.toLowerCase(), r])); v.righe = p.righe.map((t) => ({ id: uid(), t, f: !!(vecchie.get(t.toLowerCase()) || {}).f })); }
+    v.titolo = p.titolo; if (p.testo) v.testo = p.testo;
+  } else { v.titolo = p.titolo; v.testo = p.testo || p.righe.join("\n"); }
+  if (p.tag.length) v.tag = [...new Set([...v.tag, ...p.tag])].slice(0, 8);
+  v.mod = Date.now(); salva(); vibra(10);
+  chiudi(1, () => {
+    const ed = foglioInCima();
+    if (ed && ed.dataset.voce === id) {
+      $("#e-t", ed).value = v.titolo; $("#e-t", ed).dispatchEvent(new Event("input"));
+      const x = $("#e-x", ed); if (x) x.value = v.testo;
+      const r = $("#e-r", ed); if (r) r.value = v.righe.map((q) => q.t).join("\n");
+      $("#e-g", ed).value = v.tag.join(", ");
+    }
+    toast("Nota sistemata");
+  });
 }
 
-/* ================= EVENTI ================= */
+/* ================= AZIONI (tutti i tocchi passano di qui) ================= */
+const idDi = (el) => (el.closest("[data-id]") || {}).dataset?.id;
 const azioni = {
-  tasca: (el) => { vista = { n: "cat", id: el.dataset.id }; mostraArch = false; history.pushState({ c: 1 }, ""); render(); scrollTo(0, 0); },
-  indietro: () => history.back(),
-  cerca, imp: impostazioni, nuovacat: () => editorCat(null),
+  tile: (el) => { const id = el.closest(".cella").dataset.id; if (inModifica) azioniTile(id); else { vibra(6); apriCat(id); } },
+  dimensione: (el) => { const c = cat(idDi(el)); c.size = c.size === "full" ? "half" : "full"; salva(); vibra(8); flip(app, ".cella[data-k]", render); },
+  nuovacat: () => editorCat(null),
+  personalizza: () => chiudi(strati.length, entraModifica),
+  fine: () => chiudi(),
+  cerca, altro: impostazioni,
+  indietro: () => chiudi(),
+  chiudi: () => chiudi(),
   modcat: () => editorCat(vista.id),
-  chiudi: chiudiFoglio,
-  arch: () => { mostraArch = !mostraArch; render(); },
-  nuova: () => {
-    const c = cat(vista.id);
-    const v = aggiungiA(c.id, { titolo: "", testo: "", righe: [], stato: 0, voto: 0, tag: [] });
-    persisti(); render(); editor(v.id);
-  },
-  apri: (el) => editor(el.closest(".bigl").dataset.id),
+  filtro: (el) => { const f = el.dataset.f; filtro = /^\d$/.test(f) ? +f : f; vibra(5); $$(".filtri .chip", app).forEach((x) => x.classList.toggle("on", x === el)); rifai(); },
+  apri: (el) => { const id = el.dataset.id || idDi(el); vibra(5); editor(id); },
   stato: (el) => {
-    const v = D.voci.find((x) => x.id === el.closest(".bigl").dataset.id), c = cat(v.cat);
-    v.stato = ((v.stato || 0) + 1) % 3; v.mod = Date.now(); appenaBollata = v.id; persisti();
-    const prima = appenaBollata; render(); appenaBollata = prima;
-    if (document.querySelector(`.bigl[data-id="${v.id}"] .bollo`)) { /* animazione già applicata in render via classe */ }
+    const v = voce(idDi(el)), st = statiDi(catO(v.cat));
+    v.stato = ((v.stato || 0) + 1) % 3; v.mod = Date.now(); salva(); vibra(v.stato === 2 ? [8, 30, 8] : 8);
+    el.className = `stato s${v.stato}`; $("span", el).textContent = st[v.stato];
+    if (!pocoMoto()) el.animate([{ transform: "scale(.85)" }, { transform: "scale(1.08)" }, { transform: "scale(1)" }], { duration: 420, easing: MOLLA });
+    if (v.stato === 2) { const r = el.getBoundingClientRect(), k = col(catO(v.cat)); coriandoli(r.left + r.width / 2, r.top + r.height / 2, [k.a, k.b, "#fff"]); }
+    const hs = $(".hero-stat"); if (hs) hs.textContent = statistiche(catO(v.cat));
+    rifaiPresto(1100);
   },
-  spunta: (el) => {
-    const v = D.voci.find((x) => x.id === el.closest(".bigl").dataset.id), r = v.righe[+el.dataset.i];
-    r.f = !r.f; v.mod = Date.now(); persisti(); const y = scrollY; render(); scrollTo(0, y);
+  voto: (el) => {
+    const id = idDi(el) || (foglioInCima() || {}).dataset?.voce, v = voce(id), n = +el.dataset.n;
+    v.voto = v.voto === n ? 0 : n; v.mod = Date.now(); salva(); vibra(6);
+    $$("button", el.parentElement).forEach((b) => b.classList.toggle("on", +b.dataset.n <= v.voto));
+    if (!pocoMoto()) el.animate([{ transform: "scale(1.5) rotate(-12deg)" }, { transform: "none" }], { duration: 380, easing: MOLLA });
   },
+  spunta: (el) => spunta(el.closest(".riga-box")),
+  presi: (el) => { const p = el.closest(".presi"), id = idDi(el); p.classList.toggle("aperto"); if (p.classList.contains("aperto")) presiAperti.add(id); else presiAperti.delete(id); vibra(5); },
+  svuota: (el) => {
+    const v = voce(idDi(el)), tolte = v.righe.filter((r) => r.f), prima = v.righe.slice();
+    v.righe = v.righe.filter((r) => !r.f); v.mod = Date.now(); salva(); vibra(10);
+    rifaiLista(v.id);
+    toast(`${tolte.length} ${tolte.length === 1 ? "cosa tolta" : "cose tolte"} dalla lista`, "Annulla", () => { v.righe = prima; salva(); rifaiLista(v.id); });
+  },
+  ripassa: () => ripasso(cat(vista.id)),
+  gira: (el) => { el.classList.toggle("girata"); vibra(6); },
+  so: () => { const v = rip.carte[rip.i]; v.stato = Math.min(2, (v.stato || 0) + 1); v.mod = Date.now(); rip.giuste++; rip.i++; salva(); vibra(10); disegnaRipasso(); },
+  nonso: () => { const v = rip.carte[rip.i]; v.stato = 1; v.mod = Date.now(); rip.i++; salva(); vibra(6); disegnaRipasso(); },
+  // editor
+  sposta: () => {
+    const ed = foglioInCima(), v = voce(ed.dataset.voce);
+    foglio(`<div class="dove"><h2 class="f-tit">Sposta in…</h2><div class="scelte grandi">${D.cats.map((c) =>
+      `<button class="scelta${c.id === v.cat ? " qui" : ""}" data-az="sposta-in" data-id="${c.id}" style="${stileCat(c)}"><span>${ico(c.icona)}</span>${esc(c.nome)}</button>`).join("")}</div></div>`).dataset.voce = v.id;
+  },
+  "sposta-in": (el) => {
+    const v = voce(foglioInCima().dataset.voce), a = cat(el.dataset.id);
+    if (a.id === v.cat) { chiudi(); return; }
+    spostaVoce(v, a.id); vibra(10);
+    chiudi(2, () => toast(`Spostata in «${a.nome}»`, "Apri", () => apriCat(a.id)));
+  },
+  "e-stato": (el) => {
+    const v = voce(foglioInCima().dataset.voce); v.stato = +el.dataset.i; v.mod = Date.now(); salva(); vibra(6);
+    $$("button", el.parentElement).forEach((b) => b.classList.toggle("on", b === el));
+  },
+  archivia: () => { const v = voce(foglioInCima().dataset.voce); chiudi(1, () => archiviaVoce(v, null)); },
+  elimina: () => { const v = voce(foglioInCima().dataset.voce); chiudi(1, () => { const el = $(`[data-tipo="voce"][data-id="${v.id}"], .lista[data-id="${v.id}"]`, app); eliminaVoce(v, el); }); },
+  iasistema: iaSistema, usaia: usaIA,
+  // dove la metto / nuova
   casa: (el) => {
-    const v = mettiIn(el.dataset.id, inAttesa); $("#scrivi").value = ""; autoAltezza();
-    chiudiFoglio(); render(); avvisa(`Messa in «${cat(el.dataset.id).nome}».`);
+    const id = el.dataset.id, c = cat(id), prima = aperte(c);
+    mettiIn(id, inAttesa); pulisciBarra(); vibra(10);
+    chiudi(1, () => {
+      if (vista.n !== "home") { rifai(); return; }
+      entrata = false; render();
+      const n = $(`.cella[data-id="${id}"] .t-num`, app);
+      if (n) contaSu(n, prima, aperte(c), 600);
+      pulsa(id);
+      toast(`Messa in «${c.nome}»`, "Apri", () => apriCat(id));
+    });
   },
-  ia1: () => { proposte = null; iaOrganizza([inAttesa], [null]).then(() => { if (proposte) proposte.pulisci = true; }); },
+  ia1: () => iaOrganizza(foglioInCima(), [inAttesa], [null], true),
   ordina: () => {
     const vs = D.voci.filter((v) => v.cat === "sparse" && !v.arch).slice(0, 25);
-    iaOrganizza(vs.map((v) => [v.titolo, v.testo].filter(Boolean).join("\n")), vs.map((v) => v.id));
+    const f = foglio(`<div></div>`);
+    iaOrganizza(f, vs.map((v) => [v.titolo, v.testo, v.righe.map((r) => r.t).join("\n")].filter(Boolean).join("\n")), vs.map((v) => v.id), false);
   },
   confermaia: confermaIA,
-  archivia: () => { const v = D.voci.find((x) => x.id === $("#fe").dataset.id); v.arch = !v.arch; v.mod = Date.now(); persisti(); chiudiFoglio(); render(); avvisa(v.arch ? "Archiviata." : "Ripristinata."); },
-  elimina: () => {
-    if (!confirm("Eliminare questa scheda? Non si può rimettere.")) return;
-    D.voci = D.voci.filter((x) => x.id !== $("#fe").dataset.id); persisti(); chiudiFoglio(); render();
-  },
-  eliminacat: () => {
-    const c = cat($("#fc").dataset.id), n = D.voci.filter((v) => v.cat === c.id).length;
-    if (!confirm(n ? `«${c.nome}» ha ${n} schede: le sposto in Sparse e tolgo la tasca. Procedo?` : `Eliminare la tasca «${c.nome}»?`)) return;
-    D.voci.forEach((v) => { if (v.cat === c.id) v.cat = "sparse"; });
-    D.cats = D.cats.filter((x) => x !== c); persisti(); vista = { n: "home" }; nascondi(); render();
-  },
+  "nuova-in": (el) => chiudi(1, () => nuovaIn(el.dataset.id)),
+  // sezioni
+  "ec-tipo": (el) => { ec.tipo = el.dataset.k; ec.stati = null; if (ec.icona === "stella" || Object.values(TIPI).some((t) => t.ico === ec.icona)) ec.icona = TIPI[ec.tipo].ico; $$(".tipi .tipo").forEach((b) => b.classList.toggle("on", b === el)); $$(".simboli button").forEach((b) => b.classList.toggle("on", b.dataset.k === ec.icona)); ecStati(); ecAnteprima(); vibra(5); },
+  "ec-col": (el) => { ec.colore = el.dataset.k; $$(".palette button").forEach((b) => b.classList.toggle("on", b === el)); ecAnteprima(); vibra(5); },
+  "ec-ico": (el) => { ec.icona = el.dataset.k; $$(".simboli button").forEach((b) => b.classList.toggle("on", b === el)); ecAnteprima(); vibra(5); },
+  "ec-dim": (el) => { ec.size = el.dataset.k; $$("#ec-dim button").forEach((b) => b.classList.toggle("on", b === el)); ecAnteprima(); vibra(5); },
+  "ec-salva": salvaCat,
+  "ec-elimina": () => eliminaCat(ec.id),
+  // menu del riquadro
+  "at-cima": () => { const id = foglioInCima().dataset.cat; dopoAzioneTile(() => spostaCat(id, "cima")); },
+  "at-fondo": () => { const id = foglioInCima().dataset.cat; dopoAzioneTile(() => spostaCat(id, "fondo")); },
+  "at-dim": (el) => { const id = foglioInCima().dataset.cat; $$("button", el.parentElement).forEach((b) => b.classList.toggle("on", b === el)); dopoAzioneTile(() => { cat(id).size = el.dataset.k; }); },
+  "at-nascondi": () => { const id = foglioInCima().dataset.cat, c = cat(id); dopoAzioneTile(() => { c.hidden = !c.hidden; if (!c.hidden) { D.cats = D.cats.filter((x) => x !== c); const ultimaVis = D.cats.filter((x) => !x.hidden).length; D.cats.splice(ultimaVis, 0, c); } }); },
+  "at-modifica": () => { const id = foglioInCima().dataset.cat; chiudi(1, () => editorCat(id)); },
+  "at-personalizza": () => chiudi(1, entraModifica),
+  // impostazioni
+  tema: (el) => { PREF.tema = el.dataset.k; salvaPref(); applicaTema(); $$("button", el.parentElement).forEach((b) => b.classList.toggle("on", b === el)); vibra(5); },
+  vibra: (el) => { PREF.vibra = !PREF.vibra; salvaPref(); el.classList.toggle("on", PREF.vibra); el.setAttribute("aria-checked", PREF.vibra); vibra(12); },
+  esporta, condividi: condividiCopia,
+  importa: () => $("#file").click(),
   collega: async (el) => {
-    el.disabled = true; el.textContent = "Controllo…";
-    try { await collegaChiave($("#k").value); avvisa("IA collegata."); impostazioni(); }
-    catch (e) { el.disabled = false; el.textContent = "Collega"; avvisa(e.message); }
+    el.disabled = true; el.innerHTML = `${ico("chiave")} Controllo…`;
+    try { await collegaChiave($("#k").value); vibra([10, 40, 10]); chiudi(1, () => { impostazioni(); toast("IA collegata"); }); }
+    catch (e) { el.disabled = false; el.innerHTML = `${ico("chiave")} Collega`; toast(e.message, null, null, 6000); }
   },
-  scollega: () => { togliChiaveIA(); impostazioni(); avvisa("IA scollegata."); },
-  esporta, importa: () => $("#file").click(),
+  scollega: () => { togliChiaveIA(); chiudi(1, () => { impostazioni(); toast("IA scollegata"); }); },
 };
 
 document.addEventListener("click", (e) => {
   const el = e.target.closest("[data-az]");
-  if (!el || el.tagName === "FORM") return;
+  if (!el) return;
   const f = azioni[el.dataset.az];
   if (f) { e.preventDefault(); f(el); }
 });
 document.addEventListener("submit", (e) => {
-  const f = e.target;
-  if (f.id === "barra") return;
+  const form = e.target.closest(".agg-riga");
+  if (!form) return;
   e.preventDefault();
-  if (f.id === "fe") salvaEditor(f);
-  else if (f.id === "fc") salvaCat(f);
-  else if (f.dataset.az === "aggiungiriga") {
-    const inp = f.querySelector("input"), t = inp.value.trim(); if (!t) return;
-    const v = D.voci.find((x) => x.id === f.closest(".bigl").dataset.id);
-    v.righe.push({ t, f: false }); v.mod = Date.now(); persisti();
-    const y = scrollY; render(); scrollTo(0, y);
-    const nuovo = document.querySelector(`.bigl[data-id="${v.id}"] .aggiungi input`); if (nuovo) nuovo.focus();
-  }
+  const inp = $("input", form), t = inp.value.trim();
+  if (!t) return;
+  const v = voce(idDi(form));
+  const nuove = (t.includes(",") && t.length < 160 ? t.split(",") : [t]).map((x) => x.trim()).filter(Boolean);
+  v.righe.push(...nuove.map((x) => ({ id: uid(), t: x, f: false }))); v.mod = Date.now(); salva(); vibra(8);
+  inp.value = "";
+  rifaiLista(v.id);
+  const nuovo = $(`.lista[data-id="${v.id}"] .agg-riga input`, app);
+  if (nuovo) nuovo.focus();
 });
 
-/* barra per scrivere */
-const barra = $("#barra"), scrivi = $("#scrivi");
-function autoAltezza() { scrivi.style.height = "auto"; scrivi.style.height = Math.min(scrivi.scrollHeight, 120) + "px"; }
-scrivi.addEventListener("input", autoAltezza);
-barra.addEventListener("submit", (e) => {
-  e.preventDefault();
-  const t = scrivi.value.trim(); if (!t) return;
-  if (vista.n === "cat") { mettiIn(vista.id, t); scrivi.value = ""; autoAltezza(); render(); avvisa("Aggiunta."); }
-  else sceltaCasa(t);
-});
-
+/* ================= AVVIO ================= */
+applicaTema();
+const parametri = new URLSearchParams(location.search);
+history.replaceState({ d: 0 }, "", location.pathname);
 render();
+(() => {
+  const q = parametri;
+  const testo = [q.get("titolo"), q.get("testo"), q.get("link")].filter(Boolean).join("\n").trim();
+  if (testo) { scrivi.value = testo; altezzaBarra(); setTimeout(() => doveLaMetto(testo), 400); }
+  else if (q.get("nuova")) setTimeout(sceltaNuova, 400);
+  else if (q.get("sezione") && cat(q.get("sezione"))) setTimeout(() => apriCat(q.get("sezione")), 200);
+})();
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
