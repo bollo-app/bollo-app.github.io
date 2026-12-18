@@ -32,7 +32,11 @@ function transizione(fn) {
 /* ---------- la pila delle cose aperte, legata al tasto indietro ---------- */
 const strati = [];
 let dopoIndietro = null;
-function spingi(strato) { strati.push(strato); history.pushState({ d: strati.length }, ""); }
+function segnaStrati() {
+  document.body.classList.toggle("con-foglio", strati.some((s) => s.tipo === "foglio"));
+  document.body.classList.toggle("in-modifica", strati.some((s) => s.tipo === "modifica"));
+}
+function spingi(strato) { strati.push(strato); history.pushState({ d: strati.length }, ""); segnaStrati(); }
 function chiudi(n = 1, poi = null) {
   n = Math.min(n, strati.length);
   if (!n) { if (poi) poi(); return; }
@@ -43,6 +47,7 @@ window.addEventListener("popstate", (e) => {
   const d = (e.state && e.state.d) || 0;
   while (strati.length > d) { const s = strati.pop(); try { s.chiudi(); } catch (err) { console.error(err); } }
   if (d > strati.length) history.replaceState({ d: strati.length }, "");
+  segnaStrati();
   const f = dopoIndietro; dopoIndietro = null;
   if (f) f();
 });

@@ -13,7 +13,7 @@
   --bg: #0a0b10; --sup: #15161e; --sup2: #1c1e28; --sup3: #282b37;
   --linea: rgba(255, 255, 255, .075); --linea2: rgba(255, 255, 255, .13);
   --testo: #f2f2f7; --tenue: #a1a2b3; --tenue2: #6f7182;
-  --vetro: rgba(21, 22, 30, .72); --ombra: 0 14px 34px -18px rgba(0, 0, 0, .8);
+  --vetro: rgba(21, 22, 30, .72); --pieno: rgba(24, 25, 34, .97); --ombra: 0 14px 34px -18px rgba(0, 0, 0, .8);
   --aurora-op: .34; --velo: rgba(4, 5, 9, .55);
   color-scheme: dark;
 }
@@ -21,7 +21,7 @@
   --bg: #eef0f6; --sup: #ffffff; --sup2: #f3f4f8; --sup3: #e4e6ee;
   --linea: rgba(20, 24, 45, .08); --linea2: rgba(20, 24, 45, .14);
   --testo: #15161c; --tenue: #5f6274; --tenue2: #8d90a0;
-  --vetro: rgba(255, 255, 255, .76); --ombra: 0 14px 30px -18px rgba(35, 40, 75, .35);
+  --vetro: rgba(255, 255, 255, .76); --pieno: rgba(255, 255, 255, .97); --ombra: 0 14px 30px -18px rgba(35, 40, 75, .35);
   --aurora-op: .2; --velo: rgba(20, 22, 35, .32);
   color-scheme: light;
 }
@@ -43,13 +43,11 @@ mark { background: color-mix(in srgb, var(--a, #7C6CFF) 35%, transparent); color
 
 /* ---------- l'aurora sullo sfondo ---------- */
 .aurora { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; opacity: var(--aurora-op); transition: opacity .6s; }
-.aurora i { position: absolute; width: 70vmax; height: 70vmax; border-radius: 50%; filter: blur(90px); will-change: transform; transition: background-color 1.4s var(--morbido); }
-.aurora i:nth-child(1) { background-color: var(--au1, #6A5BFF); top: -38vmax; left: -28vmax; animation: deriva1 28s ease-in-out infinite alternate; }
-.aurora i:nth-child(2) { background-color: var(--au2, #FF4566); top: -30vmax; right: -38vmax; animation: deriva2 34s ease-in-out infinite alternate; opacity: .85; }
-.aurora i:nth-child(3) { background-color: var(--au3, #16C79A); bottom: -52vmax; left: -10vmax; animation: deriva3 31s ease-in-out infinite alternate; opacity: .6; }
-@keyframes deriva1 { to { transform: translate(18vmax, 10vmax) scale(1.15); } }
-@keyframes deriva2 { to { transform: translate(-16vmax, 14vmax) scale(.9); } }
-@keyframes deriva3 { to { transform: translate(14vmax, -8vmax) scale(1.1); } }
+/* sfumature disegnate una volta sola: niente sfocatura, niente movimento continuo (così non scatta) */
+.aurora i { position: absolute; width: 120vmax; height: 120vmax; border-radius: 50%; }
+.aurora i:nth-child(1) { background: radial-gradient(closest-side, var(--au1, #6A5BFF), transparent); top: -68vmax; left: -58vmax; }
+.aurora i:nth-child(2) { background: radial-gradient(closest-side, var(--au2, #FF4566), transparent); top: -62vmax; right: -66vmax; opacity: .85; }
+.aurora i:nth-child(3) { background: radial-gradient(closest-side, var(--au3, #16C79A), transparent); bottom: -84vmax; left: -40vmax; opacity: .6; }
 
 /* ---------- pulsanti ---------- */
 .btn {
@@ -63,8 +61,7 @@ mark { background: color-mix(in srgb, var(--a, #7C6CFF) 35%, transparent); color
 .btn.sec { background: var(--sup2); color: var(--testo); box-shadow: inset 0 0 0 1px var(--linea); }
 .btn.rosso { background: linear-gradient(140deg, #FF3B5C, #FF6A4D); color: #fff; }
 .btn.rosso-t { background: color-mix(in srgb, #FF3B5C 13%, transparent); color: #FF5470; }
-.btn.ia { background: linear-gradient(120deg, #7C6CFF, #FF4D8D 55%, #FF9F1C); color: #fff; background-size: 200% 100%; animation: luccica 6s ease-in-out infinite alternate; }
-@keyframes luccica { to { background-position: 100% 0; } }
+.btn.ia { background: linear-gradient(120deg, #7C6CFF, #FF4D8D 55%, #FF9F1C); color: #fff; }
 .btn.largo { width: 100%; }
 .btn.grande { height: 56px; font-size: 16.5px; border-radius: 19px; }
 .btn.piccolo { height: 42px; padding: 0 16px; border-radius: 15px; font-size: 14.5px; }
@@ -82,7 +79,7 @@ mark { background: color-mix(in srgb, var(--a, #7C6CFF) 35%, transparent); color
 .tondo-s.ia-btn { color: #9d8cff; }
 .tondo {
   width: 44px; height: 44px; border-radius: 50%; border: 0; display: grid; place-items: center; color: inherit;
-  background: rgba(255, 255, 255, .2); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  background: rgba(255, 255, 255, .22);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.25); transition: transform .3s var(--molla);
 }
 .tondo:active { transform: scale(.88); }
@@ -124,7 +121,7 @@ mark { background: color-mix(in srgb, var(--a, #7C6CFF) 35%, transparent); color
 .sez-tit small { font-size: 12px; letter-spacing: 0; text-transform: none; font-weight: 500; }
 
 .griglia { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 0 16px; }
-.cella { position: relative; min-width: 0; }
+.cella { position: relative; min-width: 0; contain: layout style; }
 .cella.full { grid-column: 1 / -1; }
 
 .tile {
@@ -147,7 +144,7 @@ mark { background: color-mix(in srgb, var(--a, #7C6CFF) 35%, transparent); color
 .t-num { font-size: 42px; font-weight: 780; letter-spacing: -.05em; line-height: .9; font-variant-numeric: tabular-nums; }
 .t-lab { font-size: 13px; font-weight: 620; opacity: .9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .t-prev { margin-top: 6px; font-size: 12.5px; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.t-deco { position: absolute; right: -20px; bottom: -26px; width: 124px; height: 124px; z-index: -1; opacity: .2; transform: rotate(-14deg); animation: galleggia 9s ease-in-out infinite alternate; animation-delay: var(--dl, 0s); }
+.t-deco { position: absolute; right: -20px; bottom: -26px; width: 124px; height: 124px; z-index: -1; opacity: .2; transform: rotate(-14deg); }
 .t-deco .i { width: 100%; height: 100%; stroke-width: 1.5; }
 @keyframes galleggia { to { transform: rotate(-6deg) translate(-6px, -8px) scale(1.04); } }
 
@@ -157,7 +154,7 @@ mark { background: color-mix(in srgb, var(--a, #7C6CFF) 35%, transparent); color
 .t-lista {
   flex: 1; min-width: 0; align-self: stretch; display: flex; flex-direction: column; justify-content: center; gap: 7px;
   padding: 12px 14px; border-radius: 20px; background: rgba(255,255,255,.17); box-shadow: inset 0 1px 0 rgba(255,255,255,.22);
-  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); font-size: 14px; font-weight: 520;
+  font-size: 14px; font-weight: 520;
 }
 .scuro .t-lista { background: rgba(255,255,255,.38); }
 .t-r { display: flex; align-items: center; gap: 9px; min-width: 0; }
@@ -178,7 +175,7 @@ mark { background: color-mix(in srgb, var(--a, #7C6CFF) 35%, transparent); color
 .modifica .ctrl { display: flex; position: absolute; top: 10px; right: 10px; gap: 6px; z-index: 3; }
 .c-btn {
   width: 40px; height: 40px; border-radius: 14px; border: 0; display: grid; place-items: center; color: #fff;
-  background: rgba(10,12,20,.38); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: inset 0 1px 0 rgba(255,255,255,.18);
+  background: rgba(10,12,20,.45); box-shadow: inset 0 1px 0 rgba(255,255,255,.18);
   transition: transform .3s var(--molla);
 }
 .c-btn:active { transform: scale(.88); }
@@ -231,16 +228,16 @@ mark { background: color-mix(in srgb, var(--a, #7C6CFF) 35%, transparent); color
 .hero-ico .i { width: 28px; height: 28px; stroke-width: 2.1; }
 .hero h1 { margin: auto 0 4px; padding-top: 14px; font-size: 42px; line-height: 1; font-weight: 820; letter-spacing: -.045em; overflow-wrap: anywhere; }
 .hero-stat { margin: 0; font-size: 15px; font-weight: 560; opacity: .92; }
-.hero-deco { position: absolute; right: -40px; bottom: -50px; width: 240px; height: 240px; z-index: -1; opacity: .17; transform: rotate(-14deg); animation: galleggia 11s ease-in-out infinite alternate; }
+.hero-deco { position: absolute; right: -40px; bottom: -50px; width: 240px; height: 240px; z-index: -1; opacity: .17; transform: rotate(-14deg); }
 .hero-deco .i { width: 100%; height: 100%; stroke-width: 1.3; }
 .vista-cat .hero > * { animation: sale .55s var(--molla) both; }
 .vista-cat .hero .hero-ico { animation-delay: 60ms; } .vista-cat .hero h1 { animation-delay: 100ms; } .vista-cat .hero .hero-stat { animation-delay: 140ms; }
-.vista-cat .hero .hero-deco { animation: galleggia 11s ease-in-out infinite alternate; }
+.vista-cat .hero .hero-deco { animation: none; }
 
 .barretta {
   position: fixed; left: 0; right: 0; top: 0; z-index: 15; max-width: 680px; margin: 0 auto;
   display: flex; align-items: center; gap: 10px; padding: calc(env(safe-area-inset-top) + 8px) 12px 8px;
-  background: var(--vetro); backdrop-filter: blur(20px) saturate(1.6); -webkit-backdrop-filter: blur(20px) saturate(1.6);
+  background: var(--pieno);
   box-shadow: 0 1px 0 var(--linea); transform: translateY(-110%); transition: transform .4s var(--molla);
 }
 .barretta.on { transform: none; }
@@ -363,7 +360,7 @@ mark { background: color-mix(in srgb, var(--a, #7C6CFF) 35%, transparent); color
 .vuoto { text-align: center; padding: 50px 30px 20px; color: var(--tenue); }
 .vuoto h3 { margin: 18px 0 4px; color: var(--testo); font-size: 19px; font-weight: 700; }
 .vuoto p { margin: 0; font-size: 15px; }
-.v-ico { width: 84px; height: 84px; margin: 0 auto; border-radius: 30px; display: grid; place-items: center; color: var(--tx, #fff); background: linear-gradient(150deg, var(--a, #7C6CFF), var(--b, #FF4D8D)); box-shadow: 0 20px 36px -20px var(--a, #7C6CFF); animation: fluttua 3.5s ease-in-out infinite alternate; }
+.v-ico { width: 84px; height: 84px; margin: 0 auto; border-radius: 30px; display: grid; place-items: center; color: var(--tx, #fff); background: linear-gradient(150deg, var(--a, #7C6CFF), var(--b, #FF4D8D)); box-shadow: 0 20px 36px -20px var(--a, #7C6CFF); animation: pop .6s var(--molla) both; }
 .v-ico .i { width: 40px; height: 40px; stroke-width: 1.8; }
 @keyframes fluttua { from { transform: translateY(0) rotate(-4deg); } to { transform: translateY(-10px) rotate(4deg); } }
 
@@ -375,7 +372,7 @@ mark { background: color-mix(in srgb, var(--a, #7C6CFF) 35%, transparent); color
 }
 .barra-in {
   pointer-events: auto; max-width: 660px; margin: 0 auto; display: flex; align-items: flex-end; gap: 8px; padding: 6px 6px 6px 20px;
-  border-radius: 30px; background: var(--vetro); backdrop-filter: blur(22px) saturate(1.6); -webkit-backdrop-filter: blur(22px) saturate(1.6);
+  border-radius: 30px; background: var(--pieno);
   box-shadow: inset 0 0 0 1px var(--linea2), 0 16px 34px -16px rgba(0,0,0,.6); transition: box-shadow .3s, transform .4s var(--molla);
 }
 .barra.attiva .barra-in { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ba, #7C6CFF) 70%, transparent), 0 16px 40px -14px color-mix(in srgb, var(--ba, #7C6CFF) 60%, transparent); }
@@ -391,14 +388,14 @@ mark { background: color-mix(in srgb, var(--a, #7C6CFF) 35%, transparent); color
 .i-invia { opacity: 0; transform: rotate(-90deg) scale(.4); }
 .pieno .i-piu { opacity: 0; transform: rotate(90deg) scale(.4); }
 .pieno .i-invia { opacity: 1; transform: none; }
-body:has(.strato) .barra, body:has(.home.modifica) .barra { opacity: 0; transform: translateY(30px); pointer-events: none; }
-body:has(.strato) .barra-in, body:has(.home.modifica) .barra-in { pointer-events: none; }
+body.con-foglio .barra, body.in-modifica .barra { opacity: 0; transform: translateY(30px); pointer-events: none; }
+body.con-foglio .barra-in, body.in-modifica .barra-in { pointer-events: none; }
 .barra { transition: opacity .3s, transform .4s var(--molla); }
 
 /* ================= FOGLI ================= */
 #fogli { position: fixed; inset: 0; z-index: 40; pointer-events: none; }
 .strato { position: absolute; inset: 0; }
-.velo { position: absolute; inset: 0; pointer-events: auto; background: var(--velo); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); opacity: 0; transition: opacity .35s; }
+.velo { position: absolute; inset: 0; pointer-events: auto; background: var(--velo); opacity: 0; transition: opacity .35s; }
 .velo.on { opacity: 1; }
 .foglio {
   position: absolute; left: 0; right: 0; bottom: 0; max-width: 680px; margin: 0 auto; max-height: 94dvh; pointer-events: auto;
@@ -572,7 +569,7 @@ body:has(.strato) .barra-in, body:has(.home.modifica) .barra-in { pointer-events
 .toast.on { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
 .toast > span { padding: 6px 0; }
 .toast button { flex: none; border: 0; background: rgba(255,255,255,.1); color: #b8acff; font-weight: 750; font-size: 14px; padding: 0 14px; height: 36px; border-radius: 12px; }
-body:has(.strato) .toast { bottom: calc(24px + env(safe-area-inset-bottom)); }
+body.con-foglio .toast { bottom: calc(24px + env(safe-area-inset-bottom)); }
 
 .coriandolo { position: fixed; z-index: 80; width: 8px; height: 11px; border-radius: 2px; pointer-events: none; }
 

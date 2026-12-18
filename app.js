@@ -279,8 +279,14 @@ function rifai() {
 }
 function rifaiPresto(ms = 900) { clearTimeout(timerRifai); timerRifai = setTimeout(rifai, ms); }
 
-function aggiornaBarretta() { const b = $(".barretta"); if (b) b.classList.toggle("on", scrollY > 150); }
-addEventListener("scroll", aggiornaBarretta, { passive: true });
+let barrettaOn = null, scrollInAttesa = false;
+function aggiornaBarretta() {
+  scrollInAttesa = false;
+  const b = $(".barretta"); if (!b) { barrettaOn = null; return; }
+  const on = scrollY > 150;
+  if (on !== barrettaOn || !b.classList.contains("on") === on) { b.classList.toggle("on", on); barrettaOn = on; }
+}
+addEventListener("scroll", () => { if (!scrollInAttesa) { scrollInAttesa = true; requestAnimationFrame(aggiornaBarretta); } }, { passive: true });
 
 /* ================= NAVIGARE ================= */
 function apriCat(id, { senzaStrato = false } = {}) {
