@@ -1,7 +1,7 @@
 /* Fa funzionare l'app senza internet e la apre subito.
    IMPORTANTE: a ogni modifica dei file aumentare il numero di COPIA,
    altrimenti il telefono continua a usare la versione vecchia. */
-const COPIA = "note-v4";
+const COPIA = "note-v5";
 const FILE = ["./", "index.html", "style.css", "manifest.json", "icona-192.png", "icona-512.png", "icona-piena-512.png",
   "icone.js", "nodo.js", "dati.js", "ia.js", "ui.js", "app.js"];
 

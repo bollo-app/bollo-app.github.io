@@ -6,7 +6,9 @@
 const CHIAVE_IA = "note.chiave";
 const CHIAVI_IA_VECCHIE = ["bollo.chiave"];
 const API_IA = "https://generativelanguage.googleapis.com/v1beta";
-const MODELLI_IA = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-flash-lite-latest", "gemini-2.5-flash-lite"];
+// prima i modelli "lite": per mettere in ordine appunti bastano e rispondono in pochi secondi
+const MODELLI_IA = ["gemini-flash-lite-latest", "gemini-2.5-flash-lite", "gemini-flash-latest", "gemini-2.5-flash"];
+const CHIAVE_MODELLO = "note.modello";   // il modello che ha funzionato l'ultima volta: si riparte da lì
 
 class ErroreIA extends Error { constructor(tipo, msg) { super(msg); this.tipo = tipo; } }
 
@@ -21,8 +23,11 @@ function chiaveCorta() { const k = chiaveIA(); return k ? `${k.slice(0, 4)}…${
 function togliChiaveIA() { [CHIAVE_IA, ...CHIAVI_IA_VECCHIE].forEach((k) => localStorage.removeItem(k)); }
 
 async function reteIA(url, opz) {
-  try { return await fetch(url, opz); }
-  catch { throw new ErroreIA("rete", "Serve internet per usare l'IA. Controlla la connessione e riprova."); }
+  try { return await fetch(url, { ...opz, signal: AbortSignal.timeout(25000) }); }
+  catch (e) {
+    if (e && e.name === "TimeoutError") throw new ErroreIA("server", "Google ci sta mettendo troppo. Riprova tra poco.");
+    throw new ErroreIA("rete", "Serve internet per usare l'IA. Controlla la connessione e riprova.");
+  }
 }
 
 async function leggiErrore(r) {
@@ -57,10 +62,13 @@ async function chiediIA(sistema, utente, schema) {
   const k = chiaveIA();
   if (!k) throw new ErroreIA("chiave", "Prima collega l'IA nelle impostazioni: serve la chiave gratuita di Google.");
   let ultimo = new ErroreIA("richiesta", "Google non ha risposto.");
-  for (const modello of MODELLI_IA) {
+  const buono = localStorage.getItem(CHIAVE_MODELLO);
+  const modelli = MODELLI_IA.includes(buono) ? [buono, ...MODELLI_IA.filter((m) => m !== buono)] : MODELLI_IA;
+  for (const modello of modelli) {
     for (const conSchema of [true, false]) {
       const cfg = { temperature: 0.25, responseMimeType: "application/json" };
-      if (conSchema) cfg.responseSchema = schema;
+      // niente "ragionamento" lungo: è quello che rendeva l'IA lentissima
+      if (conSchema) { cfg.responseSchema = schema; cfg.thinkingConfig = { thinkingBudget: 0 }; }
       const r = await reteIA(`${API_IA}/models/${modello}:generateContent`, {
         method: "POST",
         headers: { "x-goog-api-key": k, "Content-Type": "application/json" },
@@ -74,7 +82,7 @@ async function chiediIA(sistema, utente, schema) {
         break;                                                // passo al modello dopo
       }
       const t = testoDa(await r.json());
-      try { return JSON.parse(t); }
+      try { const ris = JSON.parse(t); localStorage.setItem(CHIAVE_MODELLO, modello); return ris; }
       catch {
         const i = t.indexOf("{"), f = t.lastIndexOf("}");
         if (i >= 0 && f > i) { try { return JSON.parse(t.slice(i, f + 1)); } catch { /* proprio rotto */ } }
