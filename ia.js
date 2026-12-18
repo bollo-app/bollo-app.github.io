@@ -40,7 +40,7 @@ async function leggiErrore(r) {
 // Collega la chiave: la controllo subito con una domanda leggerissima
 async function collegaChiave(k) {
   k = String(k || "").trim().replace(/\s+/g, "").replace(/^["']|["']$/g, "");
-  if (!/^[\w-]{20,}$/.test(k)) throw new ErroreIA("chiave", "Questa non sembra una chiave: di solito comincia con «AIza» ed è lunga circa 39 caratteri.");
+  if (!/^[\w.-]{20,}$/.test(k)) throw new ErroreIA("chiave", "Questa non sembra una chiave: di solito comincia con «AQ.» o «AIza». Copiala con il tasto «Copia» di Google.");
   const r = await reteIA(`${API_IA}/models?pageSize=1`, { headers: { "x-goog-api-key": k } });
   if (!r.ok) throw await leggiErrore(r);
   localStorage.setItem(CHIAVE_IA, k);

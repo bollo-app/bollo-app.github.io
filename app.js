@@ -786,7 +786,7 @@ function impostazioni() {
       ${k ? `<p class="nota-imp"><b class="ok">${ico("check")} Collegata</b> (chiave ${esc(chiaveCorta())}). Il testo parte verso Google solo quando premi un pulsante con ${ico("scintilla", "in-linea")}.</p>
         <button class="btn rosso-t largo" data-az="scollega">Scollega l'IA</button>`
       : `<p class="nota-imp">Facoltativa. Con l'IA, quello che scrivi di getto diventa una scheda ordinata e finisce nella sezione giusta. Serve una chiave gratuita di Google: apri <b>aistudio.google.com/apikey</b>, creala e incollala qui. Resta solo su questo telefono.</p>
-        <input id="k" class="campo" placeholder="Incolla qui la chiave (AIza…)" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <input id="k" class="campo" placeholder="Incolla qui la chiave (AQ.… o AIza…)" autocomplete="off" autocapitalize="off" spellcheck="false">
         <button class="btn pri largo" data-az="collega">${ico("chiave")} Collega</button>`}
     </div>
     <p class="versione">Note · versione 2 · ${D.voci.length} ${D.voci.length === 1 ? "scheda" : "schede"} in ${D.cats.length} sezioni</p>
