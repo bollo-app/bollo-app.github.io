@@ -31,6 +31,8 @@ const TIPI = {
   idea: { nome: "Idee e progetti", desc: "Cose da sviluppare un passo alla volta", ico: "lampadina" },
   nota: { nome: "Note libere", desc: "Appunti di ogni tipo", ico: "penna" },
 };
+// Sezioni dove il testo è TUO e resta identico: l'IA non lo può toccare
+const TESTUALI = ["idea", "nota"];
 const STATI_TIPO = {
   media: ["da fare", "in corso", "fatto"],
   parole: ["da imparare", "in studio", "imparata"],
@@ -147,6 +149,14 @@ function suggerisci(D, testo) {
   return [...punti.entries()].sort((a, b) => b[1] - a[1]).map((x) => x[0]);
 }
 
+// Un titolo breve preso dalla prima riga (il testo intero resta comunque al suo posto)
+function titoloDa(testo) {
+  const r = (String(testo).split("\n").find((x) => x.trim()) || "").trim();
+  if (r.length <= 80) return r;
+  const t = r.slice(0, 78), s = t.lastIndexOf(" ");
+  return (s > 40 ? t.slice(0, s) : t) + "…";
+}
+
 // Trasforma il testo scritto di getto in una voce adatta al tipo della sezione
 function costruisciVoce(cat, testo) {
   const t = String(testo).trim();
@@ -162,6 +172,11 @@ function costruisciVoce(cat, testo) {
     const m = /^(.+?)\s*(?:=>|->|→|=|:)\s*(.+)$/s.exec(righe[0] || "");
     if (m) { base.titolo = m[1].trim(); base.testo = m[2].trim(); }
     else { base.titolo = righe[0] || t; base.testo = righe.slice(1).join("\n"); }
+    return base;
+  }
+  if (TESTUALI.includes(cat.tipo)) {
+    base.titolo = titoloDa(testo);
+    if (String(testo).trim() !== base.titolo) base.testo = String(testo);   // identico, righe vuote comprese
     return base;
   }
   if (cat.tipo === "media" && righe.length === 1) {

@@ -128,7 +128,7 @@ async function chiediIA(sistema, utente, schema, valida = null) {
 
 const REGOLE_TIPI =
   "Regole per tipo di sezione: lista → ogni elemento in 'righe', titolo breve; parole → titolo = la parola nella lingua originale, testo = traduzione in italiano (aggiungila se manca); " +
-  "media → titolo = titolo dell'opera, testo = autore o nota se presenti; idea → titolo breve, testo = l'idea resa chiara, poi gli eventuali passi successivi uno per riga che iniziano con «– »; nota → titolo breve e testo ripulito.";
+  "media → titolo = titolo dell'opera, testo = autore o nota se presenti; idea e nota → solo un titolo breve, testo VUOTO: il testo originale lo conserva l'app, parola per parola. Non riassumerlo e non riscriverlo.";
 
 const SCHEMA_VOCI = {
   type: "OBJECT",
@@ -138,7 +138,7 @@ const SCHEMA_VOCI = {
       items: {
         type: "OBJECT",
         properties: {
-          da: { type: "INTEGER" }, categoria: { type: "STRING" }, nuova_categoria: { type: "STRING" },
+          da: { type: "INTEGER" }, riga_da: { type: "INTEGER" }, riga_a: { type: "INTEGER" }, categoria: { type: "STRING" }, nuova_categoria: { type: "STRING" },
           titolo: { type: "STRING" }, testo: { type: "STRING" },
           righe: { type: "ARRAY", items: { type: "STRING" } }, tag: { type: "ARRAY", items: { type: "STRING" } },
         },
@@ -151,7 +151,8 @@ const SCHEMA_VOCI = {
 
 function pulisciProposta(v, n, D) {
   return {
-    da: Number.isInteger(v.da) && v.da >= 0 && v.da < n ? v.da : 0,
+    da: Number.isInteger(+v.da) && +v.da >= 0 && +v.da < n ? +v.da : 0,
+    dalla: parseInt(v.riga_da, 10), alla: parseInt(v.riga_a, 10),
     categoria: D && D.cats.some((c) => c.id === v.categoria) ? v.categoria : "",
     nuova: String(v.nuova_categoria || "").trim().slice(0, 28),
     titolo: String(v.titolo || "").trim().slice(0, 140),
@@ -161,6 +162,32 @@ function pulisciProposta(v, n, D) {
   };
 }
 
+/* A ogni voce attacca il pezzo ORIGINALE dell'appunto da cui nasce, copiato parola per parola.
+   L'IA dice solo da che riga a che riga: il testo lo taglia l'app. Nel dubbio si tiene tutto intero. */
+function attaccaOriginali(voci, testi) {
+  testi.forEach((testo, i) => {
+    const gruppo = voci.filter((v) => v.da === i);
+    const righe = String(testo).split("\n"), n = righe.length;
+    const buone = gruppo.every((v) => v.dalla >= 1 && v.alla >= v.dalla && v.alla <= n);
+    if (gruppo.length < 2 || !buone) { gruppo.forEach((v) => { v.originale = String(testo); }); return; }
+    // le righe che l'IA ha dimenticato vanno con il pezzo che le precede (o con il primo)
+    for (let k = 1; k <= n; k++) {
+      if (gruppo.some((v) => v.dalla <= k && k <= v.alla)) continue;
+      const prima = gruppo.filter((v) => v.alla < k).sort((a, b) => b.alla - a.alla)[0];
+      if (prima) prima.alla = k;
+      else gruppo.slice().sort((a, b) => a.dalla - b.dalla)[0].dalla = k;
+    }
+    gruppo.forEach((v) => {
+      let a = v.dalla - 1, b = v.alla;
+      while (a < b - 1 && !righe[a].trim()) a++;
+      while (b > a + 1 && !righe[b - 1].trim()) b--;
+      v.originale = righe.slice(a, b).join("\n");
+    });
+  });
+  return voci;
+}
+const conNumeri = (t) => (t.includes("\n") ? "\n" + t.split("\n").map((r, i) => `${i + 1}| ${r}`).join("\n") : t);
+
 /* Uno o più appunti scritti di fretta → voci ordinate. "da" = l'appunto da cui nasce la voce. */
 async function organizzaConIA(D, testi) {
   const elenco = D.cats.filter((c) => c.id !== "sparse").map((c) => `- id "${c.id}": ${c.nome} (tipo ${c.tipo}: ${TIPI[c.tipo].nome})`).join("\n");
@@ -168,10 +195,11 @@ async function organizzaConIA(D, testi) {
     "Sei l'assistente di un'app personale di appunti, in italiano. Ricevi appunti buttati giù in fretta e li metti in ordine.\n" +
     "Per ogni appunto scegli la sezione più adatta tra quelle esistenti (campo categoria = id esatto). Se nessuna va bene, lascia categoria vuota e proponi un nome breve in nuova_categoria.\n" +
     "Se un appunto contiene cose di sezioni diverse (es. un libro e un film), crea più voci con lo stesso 'da'. Più cose della spesa invece restano insieme, in righe.\n" +
+    "Le righe degli appunti lunghi sono numerate («1| …»): per ogni voce indica in riga_da e riga_a la prima e l'ultima riga dell'appunto che le appartengono. Ogni riga deve finire in una voce. Non copiare mai i numeri negli altri campi.\n" +
     REGOLE_TIPI + "\nNon inventare fatti che non sono nel testo. Tag: da 0 a 3 parole singole minuscole, solo se utili. Scrivi nella lingua dell'appunto.\n\nSezioni esistenti:\n" + elenco;
-  const r = await chiediIA(sistema + "\nRispondi solo con JSON: {\"voci\": [{\"da\", \"categoria\", \"nuova_categoria\", \"titolo\", \"testo\", \"righe\", \"tag\"}]}.",
-    testi.map((t, i) => `[${i}] ${t}`).join("\n\n"), SCHEMA_VOCI, (x) => estraiVoci(x).length > 0);
-  return estraiVoci(r).map((v) => pulisciProposta(v, testi.length, D));
+  const r = await chiediIA(sistema + "\nRispondi solo con JSON: {\"voci\": [{\"da\", \"riga_da\", \"riga_a\", \"categoria\", \"nuova_categoria\", \"titolo\", \"testo\", \"righe\", \"tag\"}]}.",
+    testi.map((t, i) => `[${i}] ${conNumeri(String(t))}`).join("\n\n"), SCHEMA_VOCI, (x) => estraiVoci(x).length > 0);
+  return attaccaOriginali(estraiVoci(r).map((v) => pulisciProposta(v, testi.length, D)), testi);
 }
 
 // Accetta anche risposte con una forma un po' diversa (lista diretta, "title" al posto di "titolo"…)
@@ -195,14 +223,20 @@ const SCHEMA_UNA = {
   required: ["titolo"],
 };
 
-/* Una nota scritta di getto → la stessa nota, chiara e ordinata. */
+/* Una scheda scritta di getto → la stessa, ordinata. Idee, progetti e note: solo titolo ed etichette, il testo non si tocca. */
 async function sistemaConIA(c, v) {
-  const sistema =
+  const soloTitolo = TESTUALI.includes(c.tipo);
+  const sistema = soloTitolo
+    ? `Sei l'assistente di un'app personale di appunti, in italiano. Ricevi UNA nota della sezione «${c.nome}». Proponi solo un titolo breve e chiaro e da 0 a 3 etichette (parole singole minuscole) nel campo tag. ` +
+      "Non riassumere e non riscrivere il testo: lascia vuoti testo e righe. Scrivi nella lingua della nota."
+    :
     `Sei l'assistente di un'app personale di appunti, in italiano. Ricevi UNA nota della sezione «${c.nome}» (tipo ${c.tipo}) scritta in fretta e la rendi chiara e ordinata, ` +
     "correggendo errori di battitura, senza inventare fatti e senza allungarla inutilmente. " + REGOLE_TIPI +
     " Tag: da 0 a 3 parole singole minuscole, solo se utili. Scrivi nella lingua della nota.";
   const utente = [v.titolo && "Titolo: " + v.titolo, v.testo && "Testo: " + v.testo, v.righe.length && "Righe:\n" + v.righe.map((r) => "- " + r.t).join("\n")].filter(Boolean).join("\n");
   const r = await chiediIA(sistema + " Rispondi solo con JSON: {\"titolo\", \"testo\", \"righe\", \"tag\"}.", utente || "(vuota)", SCHEMA_UNA,
     (x) => estraiVoci(x).length > 0);
-  return pulisciProposta(estraiVoci(r)[0], 1, null);
+  const p = pulisciProposta(estraiVoci(r)[0], 1, null);
+  if (soloTitolo) { p.testo = v.testo; p.righe = []; }
+  return p;
 }

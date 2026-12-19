@@ -44,6 +44,7 @@ const ICONE = {
   meta: '<rect x="3" y="5" width="8" height="14" rx="2.5"/><rect x="13" y="5" width="8" height="14" rx="2.5" stroke-dasharray="2.2 2.6"/>',
   intera: '<rect x="3" y="5" width="18" height="14" rx="2.5"/>',
   invio: '<path d="M12 19V5M6 11l6-6 6 6"/>',
+  copia: '<rect x="8.5" y="8.5" width="12" height="12" rx="3"/><path d="M15.5 8.5v-2a3 3 0 0 0-3-3h-6a3 3 0 0 0-3 3v6a3 3 0 0 0 3 3h2"/>',
   scarica: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
   carica: '<path d="M12 15V4M7 9l5-5 5 5M5 20h14"/>',
   condividi: '<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="m8.2 10.8 7.6-3.6M8.2 13.2l7.6 3.6"/>',
