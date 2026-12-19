@@ -1,0 +1,3 @@
+Caratteri usati nell'app (sottoinsieme latino, da Google Fonts):
+Lora, Caveat, Nunito, Oswald, Playfair Display, JetBrains Mono.
+Licenza: SIL Open Font License 1.1 - https://openfontlicense.org

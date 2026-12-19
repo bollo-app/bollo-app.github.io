@@ -607,3 +607,71 @@ body.con-foglio .toast { bottom: calc(24px + env(safe-area-inset-bottom)); }
   .griglia { gap: 14px; }
 }
 .prop-x:empty { display: none; }
+
+/* ================= SCRIVERE COME IN UN DOCUMENTO ================= */
+@font-face { font-family: "n-lora"; src: url("font-lora.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: "n-playfair"; src: url("font-playfair.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: "n-nunito"; src: url("font-nunito.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: "n-caveat"; src: url("font-caveat.woff2") format("woff2"); size-adjust: 128%; font-weight: 400 700; font-display: swap; }
+@font-face { font-family: "n-oswald"; src: url("font-oswald.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: "n-mono"; src: url("font-mono.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+.f-lora { font-family: "n-lora", serif; }
+.f-playfair { font-family: "n-playfair", serif; }
+.f-nunito { font-family: "n-nunito", sans-serif; }
+.f-caveat { font-family: "n-caveat", cursive; }
+.f-oswald { font-family: "n-oswald", sans-serif; }
+.f-mono { font-family: "n-mono", monospace; }
+[data-tema="notte"] { --t-rosso: #ff6b7d; --t-arancio: #ff9d52; --t-oro: #f2c230; --t-verde: #4fd18b; --t-azzurro: #4cc3f5; --t-blu: #7f9bff; --t-viola: #b895ff; --t-rosa: #ff85c2; --t-grigio: #a1a2b3; --hl: 42%; }
+[data-tema="giorno"] { --t-rosso: #d3203c; --t-arancio: #c25400; --t-oro: #8f6a00; --t-verde: #0b7f47; --t-azzurro: #0077a8; --t-blu: #2b50dd; --t-viola: #7a3be0; --t-rosa: #c22680; --t-grigio: #6b6e80; --hl: 58%; }
+.c-rosso { color: var(--t-rosso); } .tb .ct-rosso { background: var(--t-rosso); }
+.c-arancio { color: var(--t-arancio); } .tb .ct-arancio { background: var(--t-arancio); }
+.c-oro { color: var(--t-oro); } .tb .ct-oro { background: var(--t-oro); }
+.c-verde { color: var(--t-verde); } .tb .ct-verde { background: var(--t-verde); }
+.c-azzurro { color: var(--t-azzurro); } .tb .ct-azzurro { background: var(--t-azzurro); }
+.c-blu { color: var(--t-blu); } .tb .ct-blu { background: var(--t-blu); }
+.c-viola { color: var(--t-viola); } .tb .ct-viola { background: var(--t-viola); }
+.c-rosa { color: var(--t-rosa); } .tb .ct-rosa { background: var(--t-rosa); }
+.c-grigio { color: var(--t-grigio); } .tb .ct-grigio { background: var(--t-grigio); }
+.h-giallo { background: color-mix(in srgb, #ffd500 var(--hl), transparent); } .tb .ht-giallo { background: #ffd500; }
+.h-verde { background: color-mix(in srgb, #3ddc6f var(--hl), transparent); } .tb .ht-verde { background: #3ddc6f; }
+.h-azzurro { background: color-mix(in srgb, #35b8ff var(--hl), transparent); } .tb .ht-azzurro { background: #35b8ff; }
+.h-rosa { background: color-mix(in srgb, #ff5fae var(--hl), transparent); } .tb .ht-rosa { background: #ff5fae; }
+.h-arancio { background: color-mix(in srgb, #ff9026 var(--hl), transparent); } .tb .ht-arancio { background: #ff9026; }
+.h-viola { background: color-mix(in srgb, #a06bff var(--hl), transparent); } .tb .ht-viola { background: #a06bff; }
+.r.d13 { font-size: 13px; line-height: 1.5; }
+.r.d15 { font-size: 15px; line-height: 1.5; }
+.r.d20 { font-size: 20px; line-height: 1.5; }
+.r.d24 { font-size: 24px; line-height: 1.28; }
+.r.d30 { font-size: 30px; line-height: 1.28; }
+.r.d38 { font-size: 38px; line-height: 1.28; }
+.r.d48 { font-size: 48px; line-height: 1.28; }
+.r { border-radius: 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.r.b { font-weight: 700; } .r.i { font-style: italic; } .r.u { text-decoration: underline; } .r.s { text-decoration: line-through; } .r.u.s { text-decoration: underline line-through; }
+.le-prima .r.b { font-weight: 800; }
+.ricco { position: relative; min-height: 96px; padding: 4px 2px 18px; outline: none; font-size: 17px; line-height: 1.62; white-space: pre-wrap; overflow-wrap: anywhere; caret-color: var(--a); -webkit-user-select: text; user-select: text; }
+.ricco.lungo { min-height: 38dvh; }
+.ricco.vuoto::before { content: attr(data-vuoto); position: absolute; color: var(--tenue2); pointer-events: none; }
+.ed-su { position: sticky; top: -4px; z-index: 3; margin: 0 -20px 4px; padding: 4px 20px 0; background: var(--sup); box-shadow: 0 1px 0 var(--linea); }
+.tb-riga, .tb-pan { display: flex; align-items: center; gap: 2px; margin: 0 -20px; padding: 2px 14px 8px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+.tb-riga::-webkit-scrollbar, .tb-pan::-webkit-scrollbar { display: none; }
+.tb-pan[hidden] { display: none; }
+.tb button { flex: none; min-width: 42px; height: 42px; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; position: relative; border: 0; border-radius: 13px; background: none; color: var(--testo); font-size: 17px; }
+.tb button:active { background: var(--sup3); }
+.tb button:disabled { opacity: .3; }
+.tb button.on, .tb button.aperto { background: color-mix(in srgb, var(--a) 26%, var(--sup2)); }
+.tb .specchio { transform: scaleX(-1); }
+.tb-sep { flex: none; width: 1px; height: 22px; margin: 0 5px; background: var(--linea2); }
+.tb .tb-largo { padding: 0 8px 0 12px; background: var(--sup2); font-size: 15.5px; }
+.tb-largo .i { width: 15px; height: 15px; opacity: .7; }
+.tb-a1 { font-size: 14px; font-weight: 650; } .tb-a2 { font-size: 20px; font-weight: 650; }
+.tb-d { flex: none; min-width: 28px; text-align: center; font-size: 15px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.tb-col { font-weight: 750; font-size: 19px; line-height: 1; padding-bottom: 3px; border-bottom: 4px solid currentColor; }
+.tb-hl { position: absolute; left: 11px; right: 11px; bottom: 5px; height: 4px; border-radius: 4px; }
+.tb-pan { gap: 9px; padding-top: 4px; padding-bottom: 12px; animation: entra-pan .2s ease-out; }
+@keyframes entra-pan { from { opacity: 0; transform: translateY(-6px); } }
+.tb .tb-car { padding: 0 14px; background: var(--sup2); font-size: 18px; }
+.tb .tb-tinta { min-width: 36px; width: 36px; height: 36px; padding: 0; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--linea2); }
+.tb .tb-tinta.on { box-shadow: 0 0 0 2px var(--sup), 0 0 0 4px var(--testo); }
+.tb .tb-tinta.nessuna { background: var(--sup2); font-weight: 700; }
+.ed-testa .tb { display: flex; }
+.ed-testa .pill-cat { min-width: 0; } .ed-testa .pill-cat > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

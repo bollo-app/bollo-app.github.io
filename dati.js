@@ -88,6 +88,7 @@ function normalizza(j) {
     cat: ids.has(v.cat) ? v.cat : "sparse",
     titolo: String(v.titolo || ""),
     testo: String(v.testo || ""),
+    stile: pulisciStile(v.stile, String(v.testo || "")),
     righe: (Array.isArray(v.righe) ? v.righe : []).filter((r) => r && r.t != null && String(r.t).trim())
       .map((r) => ({ id: r.id ? String(r.id) : uid(), t: String(r.t), f: !!r.f })),
     stato: [0, 1, 2].includes(v.stato) ? v.stato : 0,
