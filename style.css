@@ -446,13 +446,13 @@ body.con-foglio .barra-in, body.in-modifica .barra-in { pointer-events: none; }
 .dove .btn.ia { margin-top: 18px; }
 
 /* editor */
-.ed-testa { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.ed-testa { display: flex; align-items: center; gap: 8px; }
 .pill-cat { display: flex; align-items: center; gap: 8px; height: 42px; padding: 0 12px 0 6px; border: 0; border-radius: 99px; color: var(--tx); background: linear-gradient(140deg, var(--a), var(--b)); font-weight: 650; font-size: 14.5px; box-shadow: 0 8px 18px -12px var(--a); }
 .pill-cat > .i:first-child { width: 30px; height: 30px; padding: 6px; border-radius: 50%; background: rgba(255,255,255,.22); }
 .pill-cat > .i:last-child { width: 16px; height: 16px; opacity: .8; }
 .ed-tit { display: block; width: 100%; border: 0; outline: none; resize: none; overflow: hidden; background: transparent; color: var(--testo); font-size: 28px; font-weight: 780; letter-spacing: -.035em; line-height: 1.15; padding: 10px 0 4px; }
 /* lettura: la scheda come una pagina da leggere */
-.foglio.f-leggi { height: 100dvh; max-height: 100dvh; border-radius: 0; }
+.foglio.f-leggi { height: 100dvh; max-width: 760px; max-height: 100dvh; border-radius: 0; }
 .f-leggi .f-maniglia { padding: calc(8px + env(safe-area-inset-top)) 0 4px; }
 .f-leggi .f-corpo { padding-top: 0; }
 .le-testa { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 10px; margin: 0 -20px; padding: 6px 16px 10px; background: var(--sup); box-shadow: 0 1px 0 var(--linea); }
@@ -649,9 +649,7 @@ body.con-foglio .toast { bottom: calc(24px + env(safe-area-inset-bottom)); }
 .r.b { font-weight: 700; } .r.i { font-style: italic; } .r.u { text-decoration: underline; } .r.s { text-decoration: line-through; } .r.u.s { text-decoration: underline line-through; }
 .le-prima .r.b { font-weight: 800; }
 .ricco { position: relative; min-height: 96px; padding: 4px 2px 18px; outline: none; font-size: 17px; line-height: 1.62; white-space: pre-wrap; overflow-wrap: anywhere; caret-color: var(--a); -webkit-user-select: text; user-select: text; }
-.ricco.lungo { min-height: 38dvh; }
 .ricco.vuoto::before { content: attr(data-vuoto); position: absolute; color: var(--tenue2); pointer-events: none; }
-.ed-su { position: sticky; top: -4px; z-index: 3; margin: 0 -20px 4px; padding: 4px 20px 0; background: var(--sup); box-shadow: 0 1px 0 var(--linea); }
 .tb-riga, .tb-pan { display: flex; align-items: center; gap: 2px; margin: 0 -20px; padding: 2px 14px 8px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
 .tb-riga::-webkit-scrollbar, .tb-pan::-webkit-scrollbar { display: none; }
 .tb-pan[hidden] { display: none; }
@@ -709,3 +707,49 @@ body.senza-mic .mic { display: none; }
 .le-campo > span { flex: 1; min-width: 0; } .le-campo small { display: block; color: var(--tenue); font-size: 13px; margin-bottom: 2px; }
 .le-campo strong { font-size: 17px; font-weight: 600; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; } .le-campo strong.pass { font-family: "n-mono", monospace; }
 .le-campo + .le-testo { margin-top: 18px; }
+
+/* ================= LA PAGINA PER SCRIVERE ================= */
+.f-scrivi .f-corpo { padding: 0 22px; scroll-padding: 70px 0 30px; }
+.foglio.continua { transform: translateY(14px); opacity: 0; transition: transform .28s ease-out, opacity .2s; }
+.foglio.continua.on { transform: none; opacity: 1; }
+.ed-pg { display: flex; flex-direction: column; min-height: 100%; }
+.ed-pg .ed-testa { position: sticky; top: 0; z-index: 3; margin: 0 -22px; padding: 4px 14px 10px; background: var(--sup); gap: 4px; }
+.ed-pg .pill-cat { flex: 0 1 auto; padding: 0 12px 0 5px; background: color-mix(in srgb, var(--a) 15%, var(--sup)); color: var(--testo); box-shadow: none; }
+.ed-pg .pill-cat > .i:first-child { flex: none; background: linear-gradient(140deg, var(--a), var(--b)); color: var(--tx); }
+.ed-pg .pill-cat > .i:last-child { flex: none; }
+.tondo-s.liscio { background: none; box-shadow: none; }
+.ed-pg .ed-tit { flex: none; padding: 14px 0 6px; font-size: 30px; line-height: 1.18; }
+#e-tag { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 0 6px; } #e-tag:empty { display: none; }
+#e-tag .tag { border: 0; padding: 7px 13px; font-size: 14px; }
+.ed-pg .ed-stato { flex: none; margin: 10px 0 4px; } .ed-pg .stelle.grandi { margin: 6px 0 0 -4px; }
+.ed-foglio { flex: 1; display: flex; flex-direction: column; position: relative; }
+.ed-pg .ricco { flex: 1; min-height: 130px; padding: 8px 0 60px; font-size: 18px; line-height: 1.7; }
+.ed-pg.testuale .ricco { padding-bottom: 34dvh; }
+.ed-avvio { position: absolute; left: 0; top: 52px; display: none; gap: 10px; } .ricco.vuoto + .ed-avvio { display: flex; }
+.ed-avvio .detta-qui { height: 44px; margin: 0; }
+.ed-righe { display: block; width: 100%; border: 0; outline: none; resize: none; overflow: hidden; background: none; color: var(--testo); font-size: 18px; line-height: 2; padding: 0; caret-color: var(--a); }
+.ed-righe::placeholder { color: var(--tenue2); }
+.ed-scheda { flex: none; margin: 12px 0 4px; border-radius: 22px; background: var(--sup2); }
+.ed-scheda > div { position: relative; padding: 12px 18px 0; } .ed-scheda > div + div { box-shadow: inset 0 1px 0 var(--linea2); }
+.ed-scheda label { display: block; font-size: 13.5px; color: var(--tenue); }
+.ed-scheda input { display: block; width: 100%; height: 44px; border: 0; outline: none; background: none; font-size: 17.5px; padding: 0 0 8px; caret-color: var(--a); }
+.ed-scheda .pw input { padding-right: 46px; } .ed-scheda .pw .tondo-s { right: 8px; }
+.ed-scheda > div:focus-within label { color: color-mix(in srgb, var(--a) 70%, var(--testo)); }
+.ed-giu { flex: none; display: flex; align-items: flex-end; gap: 4px; padding: 6px 10px calc(6px + env(safe-area-inset-bottom)) 0; background: var(--sup); box-shadow: 0 -1px 0 var(--linea); }
+.ed-giu .tb { flex: 1; min-width: 0; } .ed-giu .tb-riga, .ed-giu .tb-pan { margin: 0; padding: 0 10px; } .ed-giu .tb-pan { padding: 8px 14px 12px; }
+.ed-giu .tb button { min-width: 44px; height: 46px; } .ed-giu .tb .tb-tinta { min-width: 38px; height: 38px; width: 38px; }
+.ed-mic { flex: none; width: 46px; height: 46px; display: grid; place-items: center; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--a) 18%, var(--sup2)); color: var(--testo); }
+.ed-mic .i { width: 22px; height: 22px; } .ed-mic:active { transform: scale(.92); }
+/* dove il testo è solo una parte della scheda, gli strumenti arrivano quando tocchi le note */
+.f-corpo:has(.ed-pg:not(.testuale)):not(:has(.ricco:focus)) + .ed-giu { display: none; }
+.ed-altro .ed-lab { margin-top: 4px; } .ed-voci { margin-top: 14px; }
+.ed-voci .riga-imp { min-height: 56px; }
+/* leggere e scrivere hanno la stessa pagina: passando dall'una all'altra il testo non salta */
+.f-leggi .le { padding: 14px 2px 30px; } .f-leggi .le-testo { font-size: 18px; line-height: 1.7; } .f-leggi .le-tit { font-size: 30px; }
+.f-leggi .le-parole .le-testo { font-size: 22px; }
+body:has(.f-scrivi.on) .toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
+.ed-pg .ricco.vuoto { text-align: left; color: inherit; animation: none; display: block; } .ed-pg .ricco.vuoto::before { left: 0; }
+.foglio.f-leggi:not(.continua) { transition: transform .36s cubic-bezier(.22,.8,.3,1); }
+.ed-pg .ed-stato { align-self: flex-start; gap: 6px; padding: 0; background: none; box-shadow: none; }
+.ed-pg .ed-stato button { flex: none; height: 38px; padding: 0 15px; border-radius: 99px; background: var(--sup2); color: var(--tenue); box-shadow: none; }
+.ed-pg .ed-stato button.on { background: color-mix(in srgb, var(--a) 24%, var(--sup)); color: var(--testo); }

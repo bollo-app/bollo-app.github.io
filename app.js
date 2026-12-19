@@ -318,7 +318,9 @@ function tornaHome() {
 /* ================= SCRIVERE DI GETTO ================= */
 function mettiIn(catId, testo) {
   const c = catO(catId);
-  const v = aggiungiA(c.id, costruisciVoce(c, testo));
+  const nuova = costruisciVoce(c, testo);
+  if (nuova.testo && c.tipo !== "parole") nuova.stile = stileIncollato(testo, nuova.testo);   // se l'hai incollato, tiene i suoi colori
+  const v = aggiungiA(c.id, nuova);
   salva();
   return v;
 }
@@ -365,8 +367,9 @@ function sceltaNuova() {
 
 const barra = $("#barra"), scrivi = $("#scrivi");
 function altezzaBarra() { scrivi.style.height = "auto"; scrivi.style.height = Math.min(scrivi.scrollHeight, 140) + "px"; barra.classList.toggle("pieno", !!scrivi.value.trim()); }
-function pulisciBarra() { scrivi.value = ""; altezzaBarra(); }
+function pulisciBarra() { scrivi.value = ""; incollati = []; altezzaBarra(); }
 scrivi.addEventListener("input", altezzaBarra);
+scrivi.addEventListener("paste", ricordaIncollato);
 scrivi.addEventListener("focus", () => barra.classList.add("attiva"));
 scrivi.addEventListener("blur", () => barra.classList.remove("attiva"));
 barra.addEventListener("submit", (e) => {
@@ -469,45 +472,81 @@ async function copia(t, fatto) {
 }
 
 /* ================= EDITOR DI UNA SCHEDA ================= */
+// Una pagina intera per scrivere: in alto la sezione e "Fatto", in basso gli strumenti (sopra la tastiera).
+// Etichette, IA, archivio e cestino stanno dietro ai tre puntini: qui resta solo quello che scrivi.
 function editor(id, nuova = false) {
   const v = voce(id); if (!v) return;
-  const c = catO(v.cat), st = statiDi(c);
-  const lab = { lista: "Note sulla lista", media: "Autore, note, dove trovarlo…", parole: "", segreti: "Note", idea: "Scrivi l'idea", nota: "Scrivi qui" }[c.tipo];
-  const ricco = c.tipo !== "parole" && c.tipo !== "segreti";   // qui il testo si può formattare
-  const mic = ricco && !c.lock ? `<button type="button" class="detta-qui" data-az="dettaqui">${ico("microfono")} Detta</button>` : "";
-  const f = foglio(`<div class="ed">
-    <div class="ed-su"><div class="ed-testa">
-      <button class="pill-cat" data-az="sposta">${ico(c.icona)}<span>${esc(c.nome)}</span>${ico("giu")}</button>
+  const c = catO(v.cat), st = statiDi(c), testuale = TESTUALI.includes(c.tipo);
+  const ricco = c.tipo !== "parole";   // qui il testo si può formattare
+  const voceOk = !c.lock && c.tipo !== "segreti" && c.tipo !== "parole";
+  const mic = voceOk ? `<button type="button" class="detta-qui" data-az="dettaqui">${ico("microfono")} Detta</button>` : "";
+  const sotto = foglioInCima(), daLettura = sotto && sotto.dataset.lettura && sotto.dataset.voce === id;
+  const f = foglio(`<div class="ed ed-pg${testuale ? " testuale" : ""}">
+    <div class="ed-testa">
+      <button class="pill-cat" data-az="sposta" aria-label="Sezione: ${esc(c.nome)}. Tocca per spostare">${ico(c.icona)}<span>${esc(c.nome)}</span>${ico("giu")}</button>
       <span class="spazio"></span>${ricco ? htmlAnnulla() : ""}
-      ${chiaveIA() && !c.lock && c.tipo !== "segreti" ? `<button class="tondo-s ia-btn" data-az="iasistema" aria-label="Sistema con l'IA">${ico("scintilla")}</button>` : ""}
+      <button class="tondo-s liscio" data-az="dettagli" aria-label="Altro: etichette, archivia, elimina">${ico("altro")}</button>
       <button class="tondo-s pieno" data-az="chiudi" aria-label="Fatto">${ico("check")}</button>
-    </div>${ricco ? htmlBarra() : ""}</div>
-    <textarea class="ed-tit" id="e-t" rows="1" placeholder="${c.tipo === "parole" ? "Parola" : c.tipo === "lista" ? "Nome della lista" : c.tipo === "segreti" ? "Sito o app" : "Titolo"}">${esc(v.titolo)}</textarea>
-    ${c.tipo === "parole" ? `<input class="ed-trad" id="e-x" placeholder="Traduzione" value="${esc(v.testo)}" autocomplete="off">` : ""}
-    ${c.tipo === "segreti" ? `<label class="ed-lab" for="e-u">Utente o email</label><input id="e-u" class="campo" value="${esc(v.utente || "")}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
-      ${campoPassword("e-p", "Password")}
-      <label class="ed-lab" for="e-x">Note</label><textarea id="e-x" class="campo" rows="4">${esc(v.testo)}</textarea>` : ""}
-    ${c.tipo === "lista" ? `<div class="lab-riga"><label class="ed-lab" for="e-r">Cose della lista, una per riga</label>${mic}</div><textarea id="e-r" class="campo" rows="6">${esc(v.righe.map((r) => r.t).join("\n"))}</textarea>` : ""}
-    ${st ? `<label class="ed-lab">Stato</label><div class="segmenti" id="e-s">${st.map((s, i) => `<button data-az="e-stato" data-i="${i}" class="${(v.stato || 0) === i ? "on" : ""}">${esc(s)}</button>`).join("")}</div>` : ""}
-    ${c.tipo === "media" ? `<label class="ed-lab">Voto</label>${stelle(v, true)}` : ""}
-    ${ricco ? `<div class="lab-riga"><label class="ed-lab" id="e-xl">${esc(lab)}</label>${c.tipo === "lista" ? "" : mic}</div><div id="e-x" class="ricco${TESTUALI.includes(c.tipo) ? " lungo" : ""}" contenteditable="plaintext-only" role="textbox" aria-multiline="true" aria-labelledby="e-xl" data-vuoto="Scrivi qui…" autocapitalize="sentences"></div>` : ""}
-    <label class="ed-lab" for="e-g">Etichette</label><input id="e-g" class="campo" placeholder="es. regalo, estate" value="${esc((v.tag || []).join(", "))}" autocomplete="off">
-    <p class="ed-info">Creata ${quando(v.creata)}${v.mod - v.creata > 60000 ? ` · modificata ${quando(v.mod)}` : ""}</p>
-    <div class="ed-azioni">
-      <button class="btn sec" data-az="archivia">${ico("archivio")} ${v.arch ? "Ripristina" : "Archivia"}</button>
-      <button class="btn rosso-t" data-az="elimina">${ico("cestino")} Elimina</button>
     </div>
-  </div>`, { alto: true, stile: stileCat(c), chiusura: () => fineEditor(v.id) });
+    <textarea class="ed-tit" id="e-t" rows="1" aria-label="Titolo" placeholder="${c.tipo === "parole" ? "Parola" : c.tipo === "lista" ? "Nome della lista" : c.tipo === "segreti" ? "Sito o app" : "Titolo"}">${esc(v.titolo)}</textarea>
+    <div id="e-tag">${chipEtichette(v)}</div>
+    ${c.tipo === "parole" ? `<input class="ed-trad" id="e-x" placeholder="Traduzione" value="${esc(v.testo)}" autocomplete="off">` : ""}
+    ${c.tipo === "segreti" ? `<div class="ed-scheda">
+      <div><label for="e-u">Utente o email</label><input id="e-u" value="${esc(v.utente || "")}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+      <div class="pw"><label for="e-p">Password</label><input id="e-p" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><button type="button" class="tondo-s" data-az="vedipw" aria-label="Mostra o nascondi">${ico("occhio")}</button></div></div>` : ""}
+    ${c.tipo === "lista" ? `<div class="lab-riga"><label class="ed-lab" for="e-r">Una cosa per riga</label>${mic}</div><textarea id="e-r" class="ed-righe" rows="3" placeholder="latte">${esc(v.righe.map((r) => r.t).join("\n"))}</textarea>` : ""}
+    ${st ? `<div class="segmenti ed-stato" id="e-s" role="group" aria-label="Stato">${st.map((s, i) => `<button data-az="e-stato" data-i="${i}" class="${(v.stato || 0) === i ? "on" : ""}">${esc(s)}</button>`).join("")}</div>` : ""}
+    ${c.tipo === "media" ? stelle(v, true) : ""}
+    ${ricco ? `${testuale ? "" : `<span class="ed-lab">Note</span>`}<div class="ed-foglio"><div id="e-x" class="ricco" contenteditable="plaintext-only" role="textbox" aria-multiline="true" aria-label="${testuale ? "Testo" : "Note"}" data-vuoto="${c.tipo === "media" ? "Autore, trama, dove trovarlo…" : "Scrivi qui…"}" autocapitalize="sentences"></div>
+      <div class="ed-avvio"><button type="button" class="detta-qui" data-az="incollaqui">${ico("incolla")} Incolla</button>${c.tipo === "lista" ? "" : mic}</div></div>` : ""}
+  </div>`, { alto: true, classe: "f-leggi f-scrivi" + (daLettura ? " continua" : ""), stile: stileCat(c), chiusura: () => fineEditor(v.id) });
   f.dataset.voce = v.id;
-  if (ricco) attivaRicco($("#e-x", f), $(".ed-su", f), v);
+  if (ricco) {
+    // gli strumenti stanno fuori dalla parte che scorre, così restano sempre a portata di pollice
+    const giu = document.createElement("div"); giu.className = "ed-giu";
+    giu.innerHTML = htmlBarra() + (voceOk && c.tipo !== "lista" ? `<button type="button" class="ed-mic" data-az="dettaqui" aria-label="Detta con la voce">${ico("microfono")}</button>` : "");
+    f.append(giu);
+    attivaRicco($("#e-x", f), f, v);
+  }
+  if (daLettura) $(".f-corpo", f).scrollTop = $(".f-corpo", sotto).scrollTop;   // riprendi da dove stavi leggendo
   if (c.tipo === "segreti") $("#e-p", f).value = v.pass || "";
-  const tit = $("#e-t", f);
-  const alza = () => { tit.style.height = "auto"; tit.style.height = tit.scrollHeight + "px"; };
-  requestAnimationFrame(alza);
-  tit.addEventListener("input", alza);
+  const tit = $("#e-t", f), righe = $("#e-r", f);
+  const cresce = (el) => { el.style.height = "auto"; el.style.height = el.scrollHeight + "px"; };
+  for (const el of [tit, righe]) if (el) { cresce(el); el.addEventListener("input", () => cresce(el)); }
   tit.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); const x = $("#e-u, #e-x, #e-r", f); if (x) x.focus(); } });
+  // incollo una nota intera nel titolo vuoto: la prima riga fa da titolo, il resto va sotto con i suoi colori
+  tit.addEventListener("paste", (e) => {
+    const x = $("#e-x", f); if (!x || !x.ricco || !testuale || tit.value.trim() || v.testo) return;
+    const p = leggiAppunti(e.clipboardData.getData("text/plain"), e.clipboardData.getData("text/html"));
+    const da = p.testo.search(/\S/), capo = p.testo.indexOf("\n", da);
+    if (da < 0 || capo < 0 || capo - da > 90 || !p.testo.slice(capo).trim()) return;
+    e.preventDefault();
+    const resto = capo + p.testo.slice(capo).search(/\S/);
+    tit.value = p.testo.slice(da, capo).trim(); cresce(tit);
+    x.ricco.incolla({ ...p, testo: p.testo.slice(resto), lettere: p.lettere.slice(resto) });
+  });
   f.addEventListener("input", () => leggiEditor(f, v));
-  if (nuova) setTimeout(() => { const el = c.tipo === "lista" ? $("#e-r", f) : tit; el.focus(); }, 380);
+  if (nuova) setTimeout(() => { const el = c.tipo === "lista" ? righe : tit; el.focus(); }, 380);
+}
+const chipEtichette = (v) => (v.tag || []).map((t) => `<button class="tag" data-az="dettagli">#${esc(t)}</button>`).join("");
+
+// I tre puntini dell'editor
+function dettagli() {
+  const ed = foglioInCima(), v = voce(ed.dataset.voce), c = catO(v.cat);
+  const f = foglio(`<div class="ed-altro">
+    <label class="ed-lab" for="e-g">Etichette, separate da una virgola</label><input id="e-g" class="campo" placeholder="es. regalo, estate" value="${esc((v.tag || []).join(", "))}" autocomplete="off" autocapitalize="off">
+    <div class="ed-voci">
+      ${chiaveIA() && !c.lock && c.tipo !== "segreti" ? `<button class="riga-imp" data-az="iaeditor"><span>${ico("scintilla")} ${TESTUALI.includes(c.tipo) ? "Titolo ed etichette con l'IA" : "Sistema con l'IA"}</span></button>` : ""}
+      <button class="riga-imp" data-az="sposta"><span>${ico("sposta")} Sposta in un'altra sezione</span></button>
+      <button class="riga-imp" data-az="archivia"><span>${ico("archivio")} ${v.arch ? "Ripristina" : "Archivia"}</span></button>
+      <button class="riga-imp pericolo" data-az="elimina"><span>${ico("cestino")} Elimina</span></button>
+    </div>
+    <p class="ed-info">Creata ${quando(v.creata)}${v.mod - v.creata > 60000 ? ` · modificata ${quando(v.mod)}` : ""}</p></div>`, { stile: stileCat(c) });
+  f.dataset.voce = v.id;
+  $("#e-g", f).addEventListener("input", (e) => {
+    v.tag = e.target.value.split(",").map((t) => t.trim().toLowerCase().replace(/^#/, "")).filter(Boolean).slice(0, 8);
+    v.mod = Date.now(); salva(); $("#e-tag", ed).innerHTML = chipEtichette(v);
+  });
 }
 
 function leggiEditor(f, v) {
@@ -520,7 +559,6 @@ function leggiEditor(f, v) {
     const vecchie = new Map(v.righe.map((q) => [q.t, q]));
     v.righe = r.value.split("\n").map((t) => t.trim()).filter(Boolean).map((t) => { const q = vecchie.get(t); vecchie.delete(t); return q || { id: uid(), t, f: false }; });
   }
-  v.tag = $("#e-g", f).value.split(",").map((t) => t.trim().toLowerCase().replace(/^#/, "")).filter(Boolean).slice(0, 8);
   v.mod = Date.now();
   salva();
 }
@@ -536,7 +574,9 @@ function spostaVoce(v, nuovaCat) {
   const da = catO(v.cat), a = catO(nuovaCat);
   if (da.id === a.id) return;
   if (da.tipo === "segreti" && a.tipo !== "segreti") {
-    v.testo = [v.utente && "Utente: " + v.utente, v.pass && "Password: " + v.pass, v.testo].filter(Boolean).join("\n"); v.stile = [];
+    const note = v.testo;
+    v.testo = [v.utente && "Utente: " + v.utente, v.pass && "Password: " + v.pass, note].filter(Boolean).join("\n");
+    const salto = v.testo.length - note.length; v.stile = (v.stile || []).map(([da, n, s]) => [da + salto, n, s]);
     delete v.utente; delete v.pass;
   }
   if (a.tipo === "lista" && da.tipo !== "lista" && !v.righe.length) {
@@ -903,7 +943,7 @@ function impostazioni() {
         <input id="k" class="campo" placeholder="Incolla qui la chiave (AQ.… o AIza…)" autocomplete="off" autocapitalize="off" spellcheck="false">
         <button class="btn pri largo" data-az="collega">${ico("chiave")} Collega</button>`}
     </div>
-    <p class="versione">Note · versione 10 · ${D.voci.length} ${D.voci.length === 1 ? "scheda" : "schede"} in ${D.cats.length} sezioni</p>
+    <p class="versione">Note · versione 11 · ${D.voci.length} ${D.voci.length === 1 ? "scheda" : "schede"} in ${D.cats.length} sezioni</p>
   </div>`, { alto: true });
   $("#file").addEventListener("change", (e) => { const fl = e.target.files[0]; e.target.value = ""; ripristina(fl); });
 }
@@ -1033,7 +1073,7 @@ function confermaIA() {
       id = create[p.nuova];
     }
     const c = catO(id), titolo = $(".prop-t", box).value.trim() || p.titolo;
-    const s = schedaDa(p, c, titolo), da = voce(proposte.originali[p.da]);
+    const s = schedaDa(p, c, titolo), da = voce(proposte.originali[p.da]) || (proposte.pulisci && { testo: inAttesa, stile: stileIncollato(inAttesa) });
     // una nota già formattata tiene i suoi colori anche quando cambia sezione
     const dove = da && s.testo && da.stile && da.stile.length ? da.testo.indexOf(s.testo) : -1;
     if (dove >= 0) s.stile = ritagliaStile(da.stile, dove, s.testo.length);
@@ -1082,7 +1122,8 @@ function usaIA() {
       $("#e-t", ed).value = v.titolo; $("#e-t", ed).dispatchEvent(new Event("input"));
       const x = $("#e-x", ed); if (x && x.ricco) x.ricco.metti(v.testo, v.stile); else if (x) x.value = v.testo;
       const r = $("#e-r", ed); if (r) r.value = v.righe.map((q) => q.t).join("\n");
-      $("#e-g", ed).value = v.tag.join(", ");
+      if (r) r.dispatchEvent(new Event("input"));
+      $("#e-tag", ed).innerHTML = chipEtichette(v);
     }
     toast("Nota sistemata");
   });
@@ -1159,7 +1200,8 @@ const azioni = {
   },
   archivia: () => { const v = voce(foglioInCima().dataset.voce); chiudi(fogliDi(v.id), () => archiviaVoce(v, null)); },
   elimina: () => { const v = voce(foglioInCima().dataset.voce); chiudi(fogliDi(v.id), () => { const el = $(`[data-tipo="voce"][data-id="${v.id}"], .lista[data-id="${v.id}"]`, app); eliminaVoce(v, el); }); },
-  iasistema: iaSistema, usaia: usaIA,
+  dettagli, iaeditor: () => chiudi(1, iaSistema), usaia: usaIA,
+  incollaqui: () => $('[data-t="incolla"]', foglioInCima()).click(),
   // dove la metto / nuova
   casa: async (el) => {
     const id = el.dataset.id, c = cat(id), prima = aperte(c);

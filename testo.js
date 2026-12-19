@@ -65,13 +65,13 @@ const tastoBarra = (az, nome, dentro, extra = "") => `<button type="button" data
 const htmlAnnulla = () => `<span class="tb">${tastoBarra("annulla", "Annulla", ico("annulla"))}${tastoBarra("ripeti", "Ripeti", ico("annulla", "specchio"))}</span>`;
 function htmlBarra() {
   const b = tastoBarra;
-  return `<div class="tb" role="toolbar" aria-label="Formattazione"><div class="tb-riga">
-      ${b("p-h", "Evidenzia", ico("evidenzia") + '<span class="tb-hl"></span>')}${b("p-c", "Colore del testo", `<span class="tb-col">A</span>`)}<i class="tb-sep"></i>
+  return `<div class="tb" role="toolbar" aria-label="Formattazione"><div class="tb-pan" hidden></div><div class="tb-riga">
+      ${b("p-h", "Evidenzia", ico("evidenzia") + '<span class="tb-hl"></span>')}${b("p-c", "Colore del testo", `<span class="tb-col">A</span>`)}${b("b", "Grassetto", "<b>G</b>")}<i class="tb-sep"></i>
       ${b("meno", "Più piccolo", `<span class="tb-a1">A</span>−`)}<output class="tb-d">${MISURA_BASE}</output>${b("piu", "Più grande", `<span class="tb-a2">A</span>+`)}<i class="tb-sep"></i>
       ${b("p-f", "Carattere", `<span class="tb-f">Normale</span>${ico("giu")}`, 'class="tb-largo"')}<i class="tb-sep"></i>
-      ${b("b", "Grassetto", "<b>G</b>")}${b("i", "Corsivo", "<i>C</i>")}${b("u", "Sottolineato", "<u>S</u>")}${b("s", "Barrato", "<s>B</s>")}<i class="tb-sep"></i>
-      ${b("pulisci", "Togli la formattazione", ico("gomma"))}
-    </div><div class="tb-pan" hidden></div></div>`;
+      ${b("i", "Corsivo", "<i>C</i>")}${b("u", "Sottolineato", "<u>S</u>")}${b("s", "Barrato", "<s>B</s>")}<i class="tb-sep"></i>
+      ${b("incolla", "Incolla con i colori", ico("incolla"))}${b("pulisci", "Togli la formattazione", ico("gomma"))}
+    </div></div>`;
 }
 function pannello(tipo, st) {
   if (tipo === "f") return Object.entries(CARATTERI).map(([k, n]) => `<button type="button" class="tb-car ${k ? "f-" + k : ""}${(st.f || "") === k ? " on" : ""}" data-t="f" data-k="${k}">${n}</button>`).join("");
@@ -80,7 +80,7 @@ function pannello(tipo, st) {
     Object.entries(el).map(([k, n]) => `<button type="button" class="tb-tinta ${tipo}t-${k}${st[tipo] === k ? " on" : ""}" data-t="${tipo}" data-k="${k}" aria-label="${n}"></button>`).join("");
 }
 
-// box = l'area dove si scrive, barra = la barra con i pulsanti, v = la scheda
+// box = l'area dove si scrive, barra = il foglio che contiene i pulsanti (i .tb), v = la scheda
 function attivaRicco(box, barra, v) {
   let sel = null, aperto = "", ultimo = 0, muto = false;
   let testo = v.testo || "", lettere = perLettera(v.stile, testo.length);
@@ -230,8 +230,39 @@ function attivaRicco(box, barra, v) {
   comandi.meno = () => misura(-1); comandi.piu = () => misura(1);
 
   // toccare la barra non deve far perdere la selezione né chiudere la tastiera
-  barra.addEventListener("mousedown", (e) => e.preventDefault());
-  barra.addEventListener("click", (e) => { const b = e.target.closest("[data-t]"); if (b && !b.disabled) { vibra(5); comandi[b.dataset.t](b); } });
+  for (const tb of $$(".tb", barra)) {
+    tb.addEventListener("mousedown", (e) => e.preventDefault());
+    tb.addEventListener("click", (e) => { const b = e.target.closest("[data-t]"); if (b && !b.disabled) { vibra(5); comandi[b.dataset.t](b); } });
+  }
+
+  /* --- incollare: il testo entra al posto della selezione, vestito com'era --- */
+  function incolla(p) {
+    leggi(); prendiSel();
+    if (!p.testo) return;
+    const [a, z] = sel ? sel.map((n) => Math.min(n, testo.length)) : [testo.length, testo.length];
+    const qui = a === z ? scriviStile(stileQui()) : lettere[a];   // senza stile suo, prende quello del punto in cui entra
+    lettere.splice(a, z - a, ...(p.vestito ? p.lettere : new Array(p.testo.length).fill(qui)));
+    testo = testo.slice(0, a) + p.testo + testo.slice(z);
+    const fine = a + p.testo.length;
+    disegna(); box.focus({ preventScroll: true }); mettiSel(fine, fine); ricorda(true); avvisa(); mostraCursore();
+  }
+  function mostraCursore() {
+    const r = getSelection().rangeCount && getSelection().getRangeAt(0), c = box.closest(".f-corpo"); if (!r || !c) return;
+    const q = r.getClientRects()[0] || r.getBoundingClientRect(), k = c.getBoundingClientRect();
+    if (!q.height) return;
+    if (q.bottom > k.bottom - 24) c.scrollTop += q.bottom - k.bottom + 60; else if (q.top < k.top + 70) c.scrollTop -= k.top + 110 - q.top;
+  }
+  box.addEventListener("paste", (e) => {
+    const p = leggiAppunti(e.clipboardData.getData("text/plain"), e.clipboardData.getData("text/html"));
+    e.preventDefault(); incolla(p);
+  });
+  comandi.incolla = async () => {
+    try {
+      const p = await prendiAppunti();
+      if (!p.testo) { toast("Non c'è testo da incollare"); return; }
+      incolla(p);
+    } catch { toast("Tieni premuto dove scrivi e scegli «Incolla»: i colori restano lo stesso.", null, null, 6000); }
+  };
 
   box.addEventListener("input", () => { if (muto) return; leggi(); prendiSel(); ricorda(false); stato(); });
   box.addEventListener("beforeinput", (e) => {
@@ -262,6 +293,7 @@ function attivaRicco(box, barra, v) {
       testo = p + t + d; sel = [a + t.length, a + t.length];
       disegna(); ricorda(true); avvisa();
     },
+    incolla,
     metti: (t, st) => { testo = t; lettere = perLettera(st, t.length); sel = null; disegna(); ricorda(true); stato(); },
   };
 }
