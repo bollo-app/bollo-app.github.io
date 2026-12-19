@@ -60,6 +60,7 @@ async function apriCassa(chiave) {
 }
 function chiudiCassa() {
   if (!chiaveCassa) return Promise.resolve();
+  fissaScrittura();
   if (chiusuraCassa) return chiusuraCassa;
   chiusuraCassa = (async () => {
     salvaCifrato();
@@ -179,7 +180,7 @@ function nuovaPassword(titolo, testo) {
     };
     $("[data-ok]", f).addEventListener("click", vai);
     f.addEventListener("keydown", (e) => { if (e.key !== "Enter" || !e.target.matches("input")) return; e.preventDefault(); if (e.target.id === "pw1") $("#pw2", f).focus(); else vai(); });
-    setTimeout(() => $("#pw1", f).focus(), 380);
+    fuocoDopo(f, $("#pw1", f));
   });
 }
 async function creaCassa(nome) {
@@ -232,7 +233,7 @@ async function sblocca(c) {
     $("#pw", f).addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); conPassword(); } });
     $("[data-persa]", f).addEventListener("click", () => { dimenticata = true; chiudi(); });
     if (conDito) { $("[data-dito]", f).addEventListener("click", conImpronta); conImpronta(); }
-    else setTimeout(() => $("#pw", f).focus(), 380);
+    else fuocoDopo(f, $("#pw", f));
   });
 }
 async function svuotaCassa() {

@@ -116,6 +116,17 @@ function attivaRicco(box, barra, v) {
     if (testo.endsWith("\n")) { testo = testo.slice(0, -1); lettere.pop(); }
     box.classList.toggle("vuoto", !testo);
   }
+  // Mentre scrivi lascio lavorare solo il browser: rileggo il foglio alla prima pausa (o al massimo ogni 2 secondi).
+  let sporco = 0, pausa = null;
+  function segna() {
+    if (!sporco) sporco = Date.now();
+    clearTimeout(pausa); pausa = setTimeout(aggiorna, Math.max(0, Math.min(300, sporco + 2000 - Date.now())));
+  }
+  function aggiorna() {
+    if (!sporco) return;
+    sporco = 0; clearTimeout(pausa);
+    leggi(); prendiSel(); ricorda(false); stato();
+  }
   function posizione(nodo, off) {
     const p = pezzi();
     if (nodo.nodeType === 3) { const x = p.find((y) => y.f === nodo); return x ? x.da + Math.max(0, off - x.salta) : 0; }
@@ -151,13 +162,14 @@ function attivaRicco(box, barra, v) {
     futuro.length = 0; adesso = foto(); ultimo = subito ? 0 : Date.now();
   }
   function torna(da, a) {
+    aggiorna();
     if (!da.length) return;
     a.push(foto()); adesso = da.pop(); ultimo = 0;
     testo = adesso.testo; lettere = adesso.lettere.slice();
     disegna(); box.focus({ preventScroll: true }); mettiSel(...adesso.sel); avvisa();
   }
   // fa salvare la scheda a chi ascolta (l'editor)
-  function avvisa() { muto = true; box.dispatchEvent(new Event("input", { bubbles: true })); muto = false; stato(); }
+  function avvisa() { lungo = box.textContent.length; muto = true; box.dispatchEvent(new Event("input", { bubbles: true })); muto = false; stato(); }
 
   /* --- che stile c'è dove sto scrivendo --- */
   function stileQui() {
@@ -171,8 +183,11 @@ function attivaRicco(box, barra, v) {
     for (const t of tutti) for (const k of Object.keys(o)) if (t[k] !== o[k]) delete o[k];
     return o;
   }
+  let mostrato = "";
   function stato() {
-    const s = stileQui();
+    const s = stileQui(), firma = scriviStile(s) + "|" + (s.d || 0) + !!passato.length + !!futuro.length;
+    if (firma === mostrato) return;
+    mostrato = firma;
     for (const k of ["b", "i", "u", "s"]) $(`[data-t="${k}"]`, barra).classList.toggle("on", !!s[k]);
     $(".tb-d", barra).textContent = s.d || MISURA_BASE;
     const f = $(".tb-f", barra); f.textContent = CARATTERI[s.f || ""]; f.className = "tb-f" + (s.f ? " f-" + s.f : "");
@@ -183,7 +198,7 @@ function attivaRicco(box, barra, v) {
 
   /* --- cambiare lo stile: del pezzo selezionato, o di quello che scriverò da qui in poi --- */
   function applica(cambia) {
-    leggi(); prendiSel();
+    aggiorna(); leggi(); prendiSel();
     if (!sel) { box.focus(); mettiSel(testo.length, testo.length); }
     let [a, z] = sel;
     if (a === z) {
@@ -237,7 +252,7 @@ function attivaRicco(box, barra, v) {
 
   /* --- incollare: il testo entra al posto della selezione, vestito com'era --- */
   function incolla(p) {
-    leggi(); prendiSel();
+    aggiorna(); leggi(); prendiSel();
     if (!p.testo) return;
     const [a, z] = sel ? sel.map((n) => Math.min(n, testo.length)) : [testo.length, testo.length];
     const qui = a === z ? scriviStile(stileQui()) : lettere[a];   // senza stile suo, prende quello del punto in cui entra
@@ -245,6 +260,17 @@ function attivaRicco(box, barra, v) {
     testo = testo.slice(0, a) + p.testo + testo.slice(z);
     const fine = a + p.testo.length;
     disegna(); box.focus({ preventScroll: true }); mettiSel(fine, fine); ricorda(true); avvisa(); mostraCursore();
+  }
+  // il testo c'è già: gli rimetto addosso lo stile che aveva negli appunti
+  function vesti(p) {
+    if (!box.isConnected) return false;
+    aggiorna(); leggi();
+    const q = trovaPezzo(testo, p.testo); if (!q) return false;
+    const { lettere: l } = trasferisci(p.testo, p.lettere, testo.slice(...q));
+    lettere.splice(q[0], q[1] - q[0], ...l);
+    const s = sel, attivo = document.activeElement === box;
+    disegna(); if (attivo && s) mettiSel(...s);
+    ricorda(true); avvisa(); return true;
   }
   function mostraCursore() {
     const r = getSelection().rangeCount && getSelection().getRangeAt(0), c = box.closest(".f-corpo"); if (!r || !c) return;
@@ -264,7 +290,18 @@ function attivaRicco(box, barra, v) {
     } catch { toast("Tieni premuto dove scrivi e scegli «Incolla»: i colori restano lo stesso.", null, null, 6000); }
   };
 
-  box.addEventListener("input", () => { if (muto) return; leggi(); prendiSel(); ricorda(false); stato(); });
+  let lungo = 0, entrato = 0, guardaT = null;
+  box.addEventListener("focus", () => { lungo = box.textContent.length; });
+  box.addEventListener("input", (e) => {
+    if (muto) return;
+    const ora = box.textContent.length, cresciuto = ora - lungo; lungo = ora;
+    if (cresciuto >= 6 && /^insert/.test(e.inputType)) {   // tante lettere in un colpo: viene dagli appunti della tastiera?
+      entrato += cresciuto; clearTimeout(guardaT);
+      guardaT = setTimeout(() => { const n = entrato; entrato = 0; recuperaStile(n, vesti); }, 150);
+    }
+    if (box.classList.contains("vuoto") || /^delete/.test(e.inputType)) box.classList.toggle("vuoto", !box.textContent.replace(/\u200b/g, "") && box.querySelectorAll("br").length < 2);
+    segna();
+  });
   box.addEventListener("beforeinput", (e) => {
     if (e.inputType === "historyUndo") { e.preventDefault(); comandi.annulla(); }
     else if (e.inputType === "historyRedo") { e.preventDefault(); comandi.ripeti(); }
@@ -274,19 +311,21 @@ function attivaRicco(box, barra, v) {
     const k = e.key.toLowerCase(), c = { b: "b", i: "i", u: "u", z: e.shiftKey ? "ripeti" : "annulla", y: "ripeti" }[k];
     if (c) { e.preventDefault(); comandi[c](); }
   });
+  let occhiata = null;
   const sguardo = () => {
     if (!box.isConnected) { document.removeEventListener("selectionchange", sguardo); return; }
-    const n = getSelection().anchorNode;
-    if (n && box.contains(n)) { prendiSel(); stato(); }
+    if (sporco) return;   // sto scrivendo: ci pensa aggiorna()
+    clearTimeout(occhiata);
+    occhiata = setTimeout(() => { const n = getSelection().anchorNode; if (!sporco && n && box.contains(n)) { prendiSel(); stato(); } }, 90);
   };
   document.addEventListener("selectionchange", sguardo);
 
   disegna(); stato();
   box.ricco = {
-    valore: () => ({ testo: testo.trim() ? testo : "", stile: testo.trim() ? aPezzi(lettere) : [] }),
+    valore: () => { aggiorna(); return { testo: testo.trim() ? testo : "", stile: testo.trim() ? aPezzi(lettere) : [] }; },
     // dettatura: il testo entra dove c'era il cursore (o in fondo), con lo stile di quel punto
     inserisci: (t) => {
-      leggi();
+      aggiorna(); leggi();
       const a = sel ? Math.min(sel[1], testo.length) : testo.length, p = testo.slice(0, a), d = testo.slice(a);
       t = (p && !/\s$/.test(p) ? (/\n/.test(t) ? "\n" : " ") : "") + t + (d && !/^\s/.test(d) ? " " : "");
       lettere.splice(a, 0, ...new Array(t.length).fill(lettere[a - 1] || ""));
@@ -294,6 +333,6 @@ function attivaRicco(box, barra, v) {
       disegna(); ricorda(true); avvisa();
     },
     incolla,
-    metti: (t, st) => { testo = t; lettere = perLettera(st, t.length); sel = null; disegna(); ricorda(true); stato(); },
+    metti: (t, st) => { sporco = 0; clearTimeout(pausa); testo = t; lettere = perLettera(st, t.length); sel = null; disegna(); ricorda(true); stato(); },
   };
 }

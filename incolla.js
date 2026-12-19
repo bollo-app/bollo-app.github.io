@@ -79,6 +79,7 @@ function stileDi(el, p) {
     if (!BLOCCHI.test(n) && !/^(TD|TH|BODY|TABLE)$/.test(n) && s.backgroundColor) { const h = pennaVicina(s.backgroundColor); if (h || !/transparent|, 0\)|inherit/.test(s.backgroundColor)) o.h = h; }
     if (s.fontSize) o.px = inPixel(s.fontSize, p.px) || o.px;
     const f = carattereVicino(s.fontFamily); if (f != null) o.f = f;
+    if (/bold|black|heavy/i.test(s.fontFamily)) o.b = true;   // certi telefoni usano un carattere già grassetto
   }
   return o;
 }
@@ -161,6 +162,10 @@ function leggiAppunti(semplice, html) {
       const h = daHtml(html);
       if (!testo.trim()) { testo = h.testo.replace(/[ \t]+\n/g, "\n").replace(/\n+$/, ""); }
       const { lettere, quota } = trasferisci(h.testo, h.lettere, testo);
+      // le due versioni non si somigliano: se quella vestita è completa, uso il suo testo
+      if (quota <= 0.8 && h.lettere.some(Boolean) && h.testo.replace(/\s/g, "").length >= testo.replace(/\s/g, "").length * 0.8) {
+        const t = h.testo.replace(/\n+$/, ""); return { testo: t, lettere: h.lettere.slice(0, t.length), vestito: true };
+      }
       if (quota > 0.8) return { testo, lettere, vestito: lettere.some(Boolean) };
     } catch (e) { console.warn("Incollo senza stile", e); }
   }
@@ -190,4 +195,52 @@ function stileIncollato(scritto, finale = scritto) {
     if (t && da >= 0) for (let i = 0; i < t.length; i++) l[da + i] = p.lettere[salta + i];
   }
   return l.some(Boolean) ? aPezzi(trasferisci(scritto, l, finale).lettere) : [];
+}
+
+/* ---------- gli appunti della TASTIERA (Samsung, Gboard): il testo arriva come se fosse digitato, senza stile.
+   Me ne accorgo perché entra tutto insieme, e lo stile lo riprendo dagli appunti del telefono. ---------- */
+let offerte = 0;
+async function recuperaStile(lunghezza, metti) {
+  if (!navigator.clipboard || !navigator.clipboard.read) return;
+  let stato = "prompt";
+  try { stato = (await navigator.permissions.query({ name: "clipboard-read" })).state; } catch { /* lo chiederà Chrome */ }
+  const prova = async () => { const p = await prendiAppunti(); return p.vestito && metti(p); };
+  if (stato === "granted") { try { await prova(); } catch { /* resta il testo semplice */ } return; }
+  if (stato === "denied" || lunghezza < 20 || offerte >= 3) return;
+  offerte++;
+  toast("Incollato senza colori e grassetto", "Recuperali", async () => {
+    try { if (!(await prova())) toast("Negli appunti non c'è nessuno stile da recuperare"); }
+    catch { toast("Serve il permesso «Appunti» di Chrome per questo sito.", null, null, 6000); }
+  }, 9000);
+}
+// dove si trova un testo dentro un altro, senza badare a spazi e righe vuote: [inizio, fine] oppure null
+function trovaPezzo(dentro, pezzo) {
+  const dove = []; let s = "";
+  for (let i = 0; i < dentro.length; i++) if (/\S/.test(dentro[i])) { dove.push(i); s += dentro[i]; }
+  const c = pezzo.replace(/\s+/g, ""), k = c ? s.lastIndexOf(c) : -1;
+  return k < 0 ? null : [dove[k], dove[k + c.length - 1] + 1];
+}
+
+/* ---------- controllo: mostra com'è fatto quello che arriva, con le parole nascoste ---------- */
+function controllaIncolla() {
+  const f = foglio(`<div class="prova-inc"><h2 class="f-tit">Prova l'incolla</h2>
+    <p class="f-testo">Copia un pezzo con il grassetto da Samsung Notes e incollalo qui come fai di solito. Le parole nel risultato sono nascoste.</p>
+    <div class="campo" id="pi" contenteditable="plaintext-only" role="textbox" aria-label="Incolla qui"></div>
+    <div class="f-bottoni"><button class="btn sec" data-pi>${ico("incolla")} Incolla con il pulsante</button></div>
+    <pre class="pi-esito" hidden></pre></div>`);
+  const esito = $(".pi-esito", f), box = $("#pi", f), nascondi = (h) => h.replace(/<!--[^]*?-->/g, "").replace(/(^|>)([^<]+)/g, (_, a, t) => a + t.replace(/[^\s]/g, "x")).replace(/\b(href|src|id|title|alt|data-[\w-]+)="[^"]*"/g, '$1="…"').slice(0, 1800);
+  const mostra = (come, tipi, semplice, html) => {
+    const p = leggiAppunti(semplice, html), n = (k) => p.lettere.filter((l) => l.split(" ").some((x) => x === k || x.startsWith(k + "-"))).length;
+    esito.hidden = false;
+    esito.textContent = `Arrivato con: ${come}\nFormati: ${tipi || "solo testo"}\nLettere: ${p.testo.length} · grassetto ${n("b")} · colore ${n("c")} · evidenziate ${n("h")}\n\n${html ? nascondi(html) : "Nessuna versione con lo stile."}`;
+  };
+  box.addEventListener("paste", (e) => { e.preventDefault(); const d = e.clipboardData; mostra("menu Incolla", [...d.types].join(", "), d.getData("text/plain"), d.getData("text/html")); });
+  box.addEventListener("input", (e) => { if (box.textContent.length > 5) { mostra("tastiera (" + e.inputType + ")", "", box.textContent, ""); box.textContent = ""; } });
+  $("[data-pi]", f).addEventListener("click", async () => {
+    try {
+      let tipi = [], t = "", h = "";
+      for (const el of await navigator.clipboard.read()) { tipi.push(...el.types); if (el.types.includes("text/plain")) t = await (await el.getType("text/plain")).text(); if (el.types.includes("text/html")) h = await (await el.getType("text/html")).text(); }
+      mostra("pulsante", tipi.join(", "), t, h);
+    } catch (e) { esito.hidden = false; esito.textContent = "Chrome non mi lascia leggere gli appunti: " + e.name; }
+  });
 }

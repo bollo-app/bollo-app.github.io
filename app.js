@@ -25,6 +25,23 @@ function sottoTitolo(v) {
   const t = (v.testo || "").trimStart(), inizio = v.titolo.replace(/…$/, "");
   return (inizio && t.startsWith(inizio) ? t.slice(inizio.length).trimStart() : t).slice(0, 400);
 }
+// Quello che scrivi viene salvato alla prima pausa, non a ogni lettera. fissaScrittura() lo salva subito:
+// succede prima di ogni tocco su un pulsante, alla chiusura della scheda e quando esci dall'app.
+let scritturaDaFissare = null, scritturaT = null, scritturaDa = 0;
+function scritturaPresto(fn) {
+  if (!scritturaDaFissare) scritturaDa = Date.now();
+  scritturaDaFissare = fn;
+  clearTimeout(scritturaT); scritturaT = setTimeout(fissaScrittura, Math.max(0, Math.min(600, scritturaDa + 3000 - Date.now())));
+}
+function fissaScrittura() {
+  clearTimeout(scritturaT);
+  const f = scritturaDaFissare; scritturaDaFissare = null;
+  if (f) f();
+}
+document.addEventListener("click", fissaScrittura, true);
+document.addEventListener("visibilitychange", () => { if (document.hidden) fissaScrittura(); });
+addEventListener("pagehide", fissaScrittura);
+
 function salva() { if (!salvaDati(D)) toast("La memoria del telefono è piena: non riesco a salvare."); }
 
 /* ================= numeri e anteprime dei riquadri ================= */
@@ -85,7 +102,7 @@ function htmlTile(c, i, { finto = false } = {}) {
   const lista = prev.length ? prev.map((p) => `<span class="t-r${p.on ? " on" : ""}"><i></i><span>${esc(p.t)}</span></span>`).join("")
     : `<span class="t-vuoto">${c.lock ? "Tocca per sbloccare" : vuota ? "Ancora vuota" : "Tutto fatto ✓"}</span>`;
   return `<div class="cella ${full ? "full" : "half"}${c.hidden ? " nascosta" : ""}" data-id="${c.id}" data-k="${c.id}" style="--i:${i};--dl:${-(hash(c.id) % 300)}ms;${stileCat(c)}">
-    <button class="tile${k.scuro ? " scuro" : ""}" ${finto ? 'tabindex="-1"' : 'data-az="tile"'} style="${finto ? "" : `view-transition-name:t-${c.id}`}">
+    <button class="tile${k.scuro ? " scuro" : ""}" ${finto ? 'tabindex="-1"' : 'data-az="tile"'} >
       <span class="t-sx">
         <span class="t-ico">${ico(c.icona)}</span>
         <span class="t-nome">${esc(c.nome || "Nuova sezione")}</span>
@@ -157,7 +174,7 @@ function colori(c1, c2, c3) {
 }
 
 /* ================= SEZIONE ================= */
-function htmlCat(c) {
+function htmlFiltri(c) {
   const st = statiDi(c), tutte = D.voci.filter((v) => v.cat === c.id);
   const attive = tutte.filter((v) => !v.arch), arch = tutte.length - attive.length;
   const chip = (f, testo, n) => `<button class="chip${filtro === f ? " on" : ""}" data-az="filtro" data-f="${f}">${esc(testo)}${n != null ? `<small>${n}</small>` : ""}</button>`;
@@ -167,20 +184,23 @@ function htmlCat(c) {
   let extra = "";
   if (c.tipo === "parole" && attive.some((v) => v.stato !== 2)) extra += `<button class="chip speciale" data-az="ripassa">${ico("carte")} Ripassa</button>`;
   if (chiaveIA() && c.id === "sparse" && attive.length) extra += `<button class="chip speciale" data-az="ordina">${ico("scintilla")} Metti in ordine</button>`;
+  return filtri || extra ? `<nav class="filtri">${extra}${filtri}</nav>` : "";
+}
+function htmlCat(c) {
   const k = col(c);
   return `<div class="vista-cat" style="${stileCat(c)}">
     <div class="barretta${k.scuro ? " scuro" : ""}"><button class="tondo-s" data-az="indietro" aria-label="Indietro">${ico("indietro")}</button>
       <span class="b-ico">${ico(c.icona)}</span><strong>${esc(c.nome)}</strong><span class="spazio"></span>
       <button class="tondo-s" data-az="modcat" aria-label="Modifica sezione">${ico("altro")}</button></div>
-    <header class="hero${k.scuro ? " scuro" : ""}" style="view-transition-name:t-${c.id}">
+    <header class="hero${k.scuro ? " scuro" : ""}">
       <div class="hero-bar"><button class="tondo" data-az="indietro" aria-label="Indietro">${ico("indietro")}</button>
         <button class="tondo" data-az="modcat" aria-label="Modifica sezione">${ico("altro")}</button></div>
       <div class="hero-ico">${ico(c.icona)}</div>
       <h1>${esc(c.nome)}</h1><p class="hero-stat">${esc(statistiche(c))}</p>
       <span class="hero-deco" aria-hidden="true">${ico(c.icona)}</span>
     </header>
-    ${filtri || extra ? `<nav class="filtri">${extra}${filtri}</nav>` : ""}
-    <section class="voci" id="voci">${htmlVoci(c)}</section>
+    ${htmlFiltri(c)}
+    <section class="voci entra" id="voci">${htmlVoci(c)}</section>
   </div>`;
 }
 
@@ -278,10 +298,11 @@ function rifai() {
     const c = cat(vista.id);
     if (!c) { render(); return; }
     flip(app, "#voci > [data-k]", () => {
+      $("#voci").classList.remove("entra");   // l'ingresso animato c'è solo la prima volta
       $("#voci").innerHTML = htmlVoci(c);
       const hs = $(".hero-stat"); if (hs) hs.textContent = statistiche(c);
       const fl = $(".filtri"), nuovo = document.createElement("div");
-      nuovo.innerHTML = htmlCat(c);
+      nuovo.innerHTML = htmlFiltri(c);
       const nf = $(".filtri", nuovo);
       if (fl && nf) fl.innerHTML = nf.innerHTML;
       else if (fl) fl.remove();
@@ -366,10 +387,17 @@ function sceltaNuova() {
 }
 
 const barra = $("#barra"), scrivi = $("#scrivi");
-function altezzaBarra() { scrivi.style.height = "auto"; scrivi.style.height = Math.min(scrivi.scrollHeight, 140) + "px"; barra.classList.toggle("pieno", !!scrivi.value.trim()); }
-function pulisciBarra() { scrivi.value = ""; incollati = []; altezzaBarra(); }
+const CRESCE_DA_SOLO = CSS.supports("field-sizing", "content");   // il campo si allunga da sé, senza misurare la pagina
+function altezzaBarra() { if (!CRESCE_DA_SOLO) { scrivi.style.height = "auto"; scrivi.style.height = Math.min(scrivi.scrollHeight, 140) + "px"; } barra.classList.toggle("pieno", !!scrivi.value.trim()); }
+function pulisciBarra() { scrivi.value = ""; lungoBarra = 0; incollati = []; altezzaBarra(); }
 scrivi.addEventListener("input", altezzaBarra);
-scrivi.addEventListener("paste", ricordaIncollato);
+let lungoBarra = 0, daMenu = false;
+scrivi.addEventListener("paste", (e) => { ricordaIncollato(e); daMenu = true; });
+scrivi.addEventListener("input", () => {
+  const n = scrivi.value.length - lungoBarra; lungoBarra = scrivi.value.length;
+  if (n >= 6 && !daMenu) recuperaStile(n, (p) => trovaPezzo(scrivi.value, p.testo) && incollati.push(p));
+  daMenu = false;
+});
 scrivi.addEventListener("focus", () => barra.classList.add("attiva"));
 scrivi.addEventListener("blur", () => barra.classList.remove("attiva"));
 barra.addEventListener("submit", (e) => {
@@ -480,6 +508,7 @@ function editor(id, nuova = false) {
   const ricco = c.tipo !== "parole";   // qui il testo si può formattare
   const voceOk = !c.lock && c.tipo !== "segreti" && c.tipo !== "parole";
   const mic = voceOk ? `<button type="button" class="detta-qui" data-az="dettaqui">${ico("microfono")} Detta</button>` : "";
+  const inizio = nuova ? -1 : v.mod;
   const sotto = foglioInCima(), daLettura = sotto && sotto.dataset.lettura && sotto.dataset.voce === id;
   const f = foglio(`<div class="ed ed-pg${testuale ? " testuale" : ""}">
     <div class="ed-testa">
@@ -499,7 +528,7 @@ function editor(id, nuova = false) {
     ${c.tipo === "media" ? stelle(v, true) : ""}
     ${ricco ? `${testuale ? "" : `<span class="ed-lab">Note</span>`}<div class="ed-foglio"><div id="e-x" class="ricco" contenteditable="plaintext-only" role="textbox" aria-multiline="true" aria-label="${testuale ? "Testo" : "Note"}" data-vuoto="${c.tipo === "media" ? "Autore, trama, dove trovarlo…" : "Scrivi qui…"}" autocapitalize="sentences"></div>
       <div class="ed-avvio"><button type="button" class="detta-qui" data-az="incollaqui">${ico("incolla")} Incolla</button>${c.tipo === "lista" ? "" : mic}</div></div>` : ""}
-  </div>`, { alto: true, classe: "f-leggi f-scrivi" + (daLettura ? " continua" : ""), stile: stileCat(c), chiusura: () => fineEditor(v.id) });
+  </div>`, { alto: true, classe: "f-leggi f-scrivi" + (daLettura ? " continua" : ""), stile: stileCat(c), chiusura: () => fineEditor(v.id, inizio) });
   f.dataset.voce = v.id;
   if (ricco) {
     // gli strumenti stanno fuori dalla parte che scorre, così restano sempre a portata di pollice
@@ -507,12 +536,14 @@ function editor(id, nuova = false) {
     giu.innerHTML = htmlBarra() + (voceOk && c.tipo !== "lista" ? `<button type="button" class="ed-mic" data-az="dettaqui" aria-label="Detta con la voce">${ico("microfono")}</button>` : "");
     f.append(giu);
     attivaRicco($("#e-x", f), f, v);
+    // dove il testo è solo una parte della scheda, gli strumenti arrivano quando tocchi le note
+    if (!testuale) { giu.hidden = true; $("#e-x", f).addEventListener("focus", () => { giu.hidden = false; }); $("#e-x", f).addEventListener("blur", () => { giu.hidden = true; }); }
   }
   if (daLettura) $(".f-corpo", f).scrollTop = $(".f-corpo", sotto).scrollTop;   // riprendi da dove stavi leggendo
   if (c.tipo === "segreti") $("#e-p", f).value = v.pass || "";
   const tit = $("#e-t", f), righe = $("#e-r", f);
   const cresce = (el) => { el.style.height = "auto"; el.style.height = el.scrollHeight + "px"; };
-  for (const el of [tit, righe]) if (el) { cresce(el); el.addEventListener("input", () => cresce(el)); }
+  if (!CRESCE_DA_SOLO) for (const el of [tit, righe]) if (el) { cresce(el); el.addEventListener("input", () => cresce(el)); }
   tit.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); const x = $("#e-u, #e-x, #e-r", f); if (x) x.focus(); } });
   // incollo una nota intera nel titolo vuoto: la prima riga fa da titolo, il resto va sotto con i suoi colori
   tit.addEventListener("paste", (e) => {
@@ -522,11 +553,11 @@ function editor(id, nuova = false) {
     if (da < 0 || capo < 0 || capo - da > 90 || !p.testo.slice(capo).trim()) return;
     e.preventDefault();
     const resto = capo + p.testo.slice(capo).search(/\S/);
-    tit.value = p.testo.slice(da, capo).trim(); cresce(tit);
+    tit.value = p.testo.slice(da, capo).trim(); if (!CRESCE_DA_SOLO) cresce(tit);
     x.ricco.incolla({ ...p, testo: p.testo.slice(resto), lettere: p.lettere.slice(resto) });
   });
-  f.addEventListener("input", () => leggiEditor(f, v));
-  if (nuova) setTimeout(() => { const el = c.tipo === "lista" ? righe : tit; el.focus(); }, 380);
+  f.addEventListener("input", (e) => { const scrivo = () => leggiEditor(f, v); if (e.isTrusted) scritturaPresto(scrivo); else { scrivo(); } });
+  if (nuova) fuocoDopo(f, c.tipo === "lista" ? righe : tit);
 }
 const chipEtichette = (v) => (v.tag || []).map((t) => `<button class="tag" data-az="dettagli">#${esc(t)}</button>`).join("");
 
@@ -563,12 +594,21 @@ function leggiEditor(f, v) {
   salva();
 }
 
-function fineEditor(id) {
+function fineEditor(id, inizio) {
+  fissaScrittura();
   const v = voce(id);
   if (v && !v.titolo && !v.testo && !v.righe.length && !v.utente && !v.pass) { D.voci = D.voci.filter((x) => x !== v); salva(); }
   richiudi();
-  setTimeout(() => { rifai(); aggiornaLettura(id); }, 60);
+  if (v && v.mod === inizio) return;   // hai solo guardato: niente da ridisegnare
+  setTimeout(() => aggiornaLettura(id), 0);
+  rifaiDopo();
 }
+// La lista sotto si ridisegna quando il foglio ha finito di scendere, così l'animazione non inciampa
+let daRifare = false;
+function rifaiDopo() {
+  setTimeout(() => { if (stratoIn("foglio")) daRifare = true; else rifai(); }, 380);
+}
+addEventListener("popstate", () => { if (daRifare && !stratoIn("foglio")) { daRifare = false; rifaiDopo(); } });
 
 function spostaVoce(v, nuovaCat) {
   const da = catO(v.cat), a = catO(nuovaCat);
@@ -865,7 +905,7 @@ function cerca() {
   const f = foglio(`<div class="cerca"><div class="cerca-box">${ico("cerca")}<input id="q" type="search" placeholder="Cerca in tutte le note" autocomplete="off" enterkeyhint="search"></div>
     <div id="ris" class="ris"><p class="ris-vuoto">Titoli, testi, liste, etichette…</p></div></div>`, { alto: true });
   const q = $("#q", f);
-  setTimeout(() => q.focus(), 350);
+  fuocoDopo(foglioInCima(), q);
   const cerca = () => {
     const t = q.value.trim(), tl = t.toLowerCase();
     if (!t) { $("#ris", f).innerHTML = `<p class="ris-vuoto">Titoli, testi, liste, etichette…</p>`; return; }
@@ -943,7 +983,8 @@ function impostazioni() {
         <input id="k" class="campo" placeholder="Incolla qui la chiave (AQ.… o AIza…)" autocomplete="off" autocapitalize="off" spellcheck="false">
         <button class="btn pri largo" data-az="collega">${ico("chiave")} Collega</button>`}
     </div>
-    <p class="versione">Note · versione 11 · ${D.voci.length} ${D.voci.length === 1 ? "scheda" : "schede"} in ${D.cats.length} sezioni</p>
+    <button class="riga-imp freccia" data-az="provaincolla">${ico("incolla")}<span>Non incolla i colori? Prova qui</span></button>
+    <p class="versione">Note · versione 12 · ${D.voci.length} ${D.voci.length === 1 ? "scheda" : "schede"} in ${D.cats.length} sezioni</p>
   </div>`, { alto: true });
   $("#file").addEventListener("change", (e) => { const fl = e.target.files[0]; e.target.value = ""; ripristina(fl); });
 }
@@ -1201,6 +1242,7 @@ const azioni = {
   archivia: () => { const v = voce(foglioInCima().dataset.voce); chiudi(fogliDi(v.id), () => archiviaVoce(v, null)); },
   elimina: () => { const v = voce(foglioInCima().dataset.voce); chiudi(fogliDi(v.id), () => { const el = $(`[data-tipo="voce"][data-id="${v.id}"], .lista[data-id="${v.id}"]`, app); eliminaVoce(v, el); }); },
   dettagli, iaeditor: () => chiudi(1, iaSistema), usaia: usaIA,
+  provaincolla: () => chiudi(1, controllaIncolla),
   incollaqui: () => $('[data-t="incolla"]', foglioInCima()).click(),
   // dove la metto / nuova
   casa: async (el) => {
@@ -1289,3 +1331,13 @@ render();
   else if (q.get("sezione") && cat(q.get("sezione"))) setTimeout(() => apriCat(q.get("sezione")), 200);
 })();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+
+// Preparo una volta, a telefono fermo, i caratteri della pagina per scrivere: così la prima scheda si apre subito
+function preriscalda() {
+  if (strati.length) return;
+  const d = document.createElement("div"); d.className = "preriscaldo"; d.inert = true;
+  d.innerHTML = `<div class="foglio f-leggi on"><div class="ed-pg testuale"><textarea class="ed-tit">Aa</textarea><div class="ricco" contenteditable="plaintext-only">Aa <span class="r b">Aa</span> <span class="r i">Aa</span></div></div>${htmlAnnulla()}${htmlBarra()}</div>`;
+  document.body.append(d); void d.offsetHeight;
+  setTimeout(() => d.remove(), 120);
+}
+setTimeout(() => (window.requestIdleCallback || setTimeout)(preriscalda), 1300);

@@ -44,10 +44,10 @@ mark { background: color-mix(in srgb, var(--a, #7C6CFF) 35%, transparent); color
 /* ---------- l'aurora sullo sfondo ---------- */
 .aurora { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; opacity: var(--aurora-op); transition: opacity .6s; }
 /* sfumature disegnate una volta sola: niente sfocatura, niente movimento continuo (così non scatta) */
-.aurora i { position: absolute; width: 120vmax; height: 120vmax; border-radius: 50%; }
-.aurora i:nth-child(1) { background: radial-gradient(closest-side, var(--au1, #6A5BFF), transparent); top: -68vmax; left: -58vmax; }
-.aurora i:nth-child(2) { background: radial-gradient(closest-side, var(--au2, #FF4566), transparent); top: -62vmax; right: -66vmax; opacity: .85; }
-.aurora i:nth-child(3) { background: radial-gradient(closest-side, var(--au3, #16C79A), transparent); bottom: -84vmax; left: -40vmax; opacity: .6; }
+.aurora { contain: strict; background:
+  radial-gradient(circle 60vmax at 2vmax -8vmax, var(--au1, #6A5BFF), transparent),
+  radial-gradient(circle 60vmax at calc(100% + 6vmax) -2vmax, color-mix(in srgb, var(--au2, #FF4566) 85%, transparent), transparent),
+  radial-gradient(circle 60vmax at 20vmax calc(100% + 24vmax), color-mix(in srgb, var(--au3, #16C79A) 60%, transparent), transparent); }
 
 /* ---------- pulsanti ---------- */
 .btn {
@@ -230,9 +230,6 @@ mark { background: color-mix(in srgb, var(--a, #7C6CFF) 35%, transparent); color
 .hero-stat { margin: 0; font-size: 15px; font-weight: 560; opacity: .92; }
 .hero-deco { position: absolute; right: -40px; bottom: -50px; width: 240px; height: 240px; z-index: -1; opacity: .17; transform: rotate(-14deg); }
 .hero-deco .i { width: 100%; height: 100%; stroke-width: 1.3; }
-.vista-cat .hero > * { animation: sale .55s var(--molla) both; }
-.vista-cat .hero .hero-ico { animation-delay: 60ms; } .vista-cat .hero h1 { animation-delay: 100ms; } .vista-cat .hero .hero-stat { animation-delay: 140ms; }
-.vista-cat .hero .hero-deco { animation: none; }
 
 .barretta {
   position: fixed; left: 0; right: 0; top: 0; z-index: 15; max-width: 680px; margin: 0 auto;
@@ -260,7 +257,10 @@ mark { background: color-mix(in srgb, var(--a, #7C6CFF) 35%, transparent); color
 .chip .i { width: 18px; height: 18px; }
 
 .voci { padding: 14px 16px 0; display: flex; flex-direction: column; gap: 10px; }
-.voci > * { animation: sale .5s var(--molla) both; animation-delay: calc(min(var(--i), 10) * 35ms); }
+.voci.entra > :nth-child(-n+6) { animation: entra-voce .24s ease-out both; animation-delay: calc(var(--i) * 22ms); }
+@keyframes entra-voce { from { opacity: 0; transform: translateY(12px); } }
+/* le schede fuori dallo schermo non vengono disegnate finché non ci arrivi */
+.voci > .card { content-visibility: auto; contain-intrinsic-size: auto 118px; }
 
 /* --- schede --- */
 .card { position: relative; border-radius: var(--r-card); overflow: hidden; box-shadow: var(--ombra); }
@@ -394,7 +394,7 @@ body.con-foglio .barra-in, body.in-modifica .barra-in { pointer-events: none; }
 
 /* ================= FOGLI ================= */
 #fogli { position: fixed; inset: 0; z-index: 40; pointer-events: none; }
-.strato { position: absolute; inset: 0; isolation: isolate; }
+.strato { position: absolute; inset: 0; isolation: isolate; contain: strict; }
 .velo { position: absolute; inset: 0; pointer-events: auto; background: var(--velo); opacity: 0; transition: opacity .35s; }
 .velo.on { opacity: 1; }
 .foglio {
@@ -595,9 +595,6 @@ body.con-foglio .toast { bottom: calc(24px + env(safe-area-inset-bottom)); }
 .coriandolo { position: fixed; z-index: 80; width: 8px; height: 11px; border-radius: 2px; pointer-events: none; }
 
 /* passaggio animato tra home e sezione */
-::view-transition-group(*) { animation-duration: .48s; animation-timing-function: cubic-bezier(.2, .85, .25, 1); }
-::view-transition-old(root), ::view-transition-new(root) { animation-duration: .3s; }
-::view-transition-old(*), ::view-transition-new(*) { height: 100%; object-fit: cover; overflow: clip; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition-duration: .01s !important; }
@@ -740,16 +737,28 @@ body.senza-mic .mic { display: none; }
 .ed-giu .tb button { min-width: 44px; height: 46px; } .ed-giu .tb .tb-tinta { min-width: 38px; height: 38px; width: 38px; }
 .ed-mic { flex: none; width: 46px; height: 46px; display: grid; place-items: center; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--a) 18%, var(--sup2)); color: var(--testo); }
 .ed-mic .i { width: 22px; height: 22px; } .ed-mic:active { transform: scale(.92); }
-/* dove il testo è solo una parte della scheda, gli strumenti arrivano quando tocchi le note */
-.f-corpo:has(.ed-pg:not(.testuale)):not(:has(.ricco:focus)) + .ed-giu { display: none; }
+.ed-giu[hidden] { display: none; }
 .ed-altro .ed-lab { margin-top: 4px; } .ed-voci { margin-top: 14px; }
 .ed-voci .riga-imp { min-height: 56px; }
 /* leggere e scrivere hanno la stessa pagina: passando dall'una all'altra il testo non salta */
 .f-leggi .le { padding: 14px 2px 30px; } .f-leggi .le-testo { font-size: 18px; line-height: 1.7; } .f-leggi .le-tit { font-size: 30px; }
 .f-leggi .le-parole .le-testo { font-size: 22px; }
-body:has(.f-scrivi.on) .toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
+body.con-pagina .toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
 .ed-pg .ricco.vuoto { text-align: left; color: inherit; animation: none; display: block; } .ed-pg .ricco.vuoto::before { left: 0; }
-.foglio.f-leggi:not(.continua) { transition: transform .36s cubic-bezier(.22,.8,.3,1); }
 .ed-pg .ed-stato { align-self: flex-start; gap: 6px; padding: 0; background: none; box-shadow: none; }
 .ed-pg .ed-stato button { flex: none; height: 38px; padding: 0 15px; border-radius: 99px; background: var(--sup2); color: var(--tenue); box-shadow: none; }
 .ed-pg .ed-stato button.on { background: color-mix(in srgb, var(--a) 24%, var(--sup)); color: var(--testo); }
+
+/* ================= LEGGEREZZA ================= */
+/* le pagine intere salgono solo di poco: meno strada, meno lavoro, e si può scrivere prima */
+.foglio.f-leggi { box-shadow: none; }
+.foglio.f-leggi:not(.continua) { transform: translateY(48px); opacity: 0; transition: transform .22s cubic-bezier(.2,.8,.3,1), opacity .15s; }
+.foglio.f-leggi.on { transform: none; opacity: 1; }
+.foglio.continua:not(.on) { transform: none; } .foglio.continua { transition: opacity .14s; }
+.velo:has(+ .f-leggi) { display: none; }
+.foglio:not(.f-leggi) { transition: transform .34s cubic-bezier(.2,.85,.3,1); }
+.hero, .tile { isolation: isolate; }
+.ed-tit, .ed-righe, #scrivi { field-sizing: content; }
+.ed-pg .ricco { contain: layout style; }
+.preriscaldo { position: fixed; left: 0; top: 0; width: 100vw; height: 100dvh; opacity: .001; pointer-events: none; z-index: -2; contain: strict; }
+.prova-inc #pi { min-height: 84px; } .pi-esito { margin: 18px 0 0; padding: 14px; border-radius: 16px; background: var(--sup2); font: 13px/1.5 "n-mono", monospace; white-space: pre-wrap; overflow-wrap: anywhere; }

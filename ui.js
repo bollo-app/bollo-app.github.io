@@ -23,10 +23,10 @@ function applicaTema() {
 }
 matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => { if (PREF.tema === "auto") applicaTema(); });
 
-/* Passaggio animato tra due schermate (il riquadro si allarga e diventa la sezione) */
+/* Passaggio tra due schermate: una dissolvenza breve, che non pesa sul telefono */
 function transizione(fn) {
-  if (!document.startViewTransition || pocoMoto()) { fn(); return; }
-  try { document.startViewTransition(fn); } catch { fn(); }
+  fn();
+  if (!pocoMoto()) $("#app").animate([{ opacity: 0.25 }, { opacity: 1 }], { duration: 180, easing: "ease-out" });
 }
 
 /* ---------- la pila delle cose aperte, legata al tasto indietro ---------- */
@@ -34,6 +34,7 @@ const strati = [];
 let dopoIndietro = null;
 function segnaStrati() {
   document.body.classList.toggle("con-foglio", strati.some((s) => s.tipo === "foglio"));
+  document.body.classList.toggle("con-pagina", strati.some((s) => s.tipo === "foglio" && s.el.classList.contains("f-scrivi")));
   document.body.classList.toggle("in-modifica", strati.some((s) => s.tipo === "modifica"));
 }
 function spingi(strato) { strati.push(strato); history.pushState({ d: strati.length }, ""); segnaStrati(); }
@@ -75,6 +76,8 @@ function foglio(html, { alto = false, classe = "", stile = "", chiusura = null }
   });
   return f;
 }
+// porta il cursore in un campo quando il foglio è salito, solo se nel frattempo non l'hai chiuso
+function fuocoDopo(f, campo) { setTimeout(() => { if (foglioInCima() === f) campo.focus({ preventScroll: true }); }, 300); }
 function foglioInCima() { const s = [...strati].reverse().find((x) => x.tipo === "foglio"); return s ? s.el : null; }
 
 function trascinaPerChiudere(f) {
@@ -119,8 +122,11 @@ function flip(contenitore, sel, cambia, { nuovi = true } = {}) {
   $$(sel, contenitore).forEach((el) => prima.set(el.dataset.k, el.getBoundingClientRect()));
   cambia();
   if (pocoMoto()) return;
-  $$(sel, contenitore).forEach((el) => {
-    const p = prima.get(el.dataset.k), r = el.getBoundingClientRect();
+  // prima misuro tutto, poi muovo solo quello che si vede
+  const misure = $$(sel, contenitore).map((el) => [el, el.getBoundingClientRect()]);
+  misure.forEach(([el, r]) => {
+    const p = prima.get(el.dataset.k), vede = (q) => q && q.bottom > -80 && q.top < innerHeight + 80;
+    if (!vede(r) && !vede(p)) return;
     if (!p) {
       if (nuovi) el.animate([{ opacity: 0, transform: "scale(.94)" }, { opacity: 1, transform: "none" }], { duration: 380, easing: MOLLA });
       return;
