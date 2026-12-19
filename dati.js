@@ -29,6 +29,7 @@ const TIPI = {
   media: { nome: "Da leggere o guardare", desc: "Libri, film, serie, podcast", ico: "film" },
   parole: { nome: "Parole e traduzioni", desc: "Vocabolario, con il ripasso", ico: "parole" },
   idea: { nome: "Idee e progetti", desc: "Cose da sviluppare un passo alla volta", ico: "lampadina" },
+  segreti: { nome: "Credenziali", desc: "Accessi e password, sotto chiave", ico: "lucchetto" },
   nota: { nome: "Note libere", desc: "Appunti di ogni tipo", ico: "penna" },
 };
 // Sezioni dove il testo è TUO e resta identico: l'IA non lo può toccare
@@ -47,9 +48,10 @@ const PREDEFINITE = {
   idee: { nome: "Idee", tipo: "idea", colore: "sole", icona: "lampadina", size: "half", stati: ["idea", "in lavoro", "fatta"] },
   parole: { nome: "Parole inglesi", tipo: "parole", colore: "mare", icona: "parole", size: "half", stati: ["da imparare", "in studio", "imparata"] },
   progetti: { nome: "Progetti", tipo: "idea", colore: "cielo", icona: "strati", size: "half", stati: ["idea", "in corso", "finito"] },
+  credenziali: { nome: "Credenziali", tipo: "segreti", colore: "lampone", icona: "lucchetto", size: "full", lock: true },
   sparse: { nome: "Sparse", tipo: "nota", colore: "notte", icona: "graffetta", size: "full" },
 };
-const ORDINE_INIZIALE = ["libri", "film", "spesa", "fare", "idee", "parole", "progetti", "sparse"];
+const ORDINE_INIZIALE = ["libri", "film", "spesa", "fare", "idee", "parole", "progetti", "credenziali", "sparse"];
 const ORDINE_BOLLO = "libri,film,parole,spesa,fare,idee,progetti,sparse";
 const DA_INCHIOSTRO = { rosso: "corallo", blu: "viola", verde: "prato", viola: "viola", arancio: "arancia", petrolio: "mare", senape: "sole", magenta: "magenta", nero: "notte" };
 
@@ -57,7 +59,7 @@ function uid() { return Date.now().toString(36) + Math.random().toString(36).sli
 function clona(o) { return JSON.parse(JSON.stringify(o)); }
 
 function datiIniziali() {
-  return { v: 2, cats: ORDINE_INIZIALE.map((id) => ({ id, ...clona(PREDEFINITE[id]), hidden: false })), voci: [] };
+  return { v: 3, cats: ORDINE_INIZIALE.map((id) => ({ id, ...clona(PREDEFINITE[id]), hidden: false })), voci: [] };
 }
 
 function datiValidi(j) { return !!(j && typeof j === "object" && Array.isArray(j.cats) && Array.isArray(j.voci)); }
@@ -72,18 +74,26 @@ function normalizza(j) {
       colore: !v1 && COLORI[c.colore] ? c.colore : (p ? p.colore : DA_INCHIOSTRO[c.inchiostro] || "notte"),
       icona: !v1 && ICONE[c.icona] ? c.icona : (p ? p.icona : TIPI[c.tipo].ico),
       size: c.size === "full" || c.size === "half" ? c.size : (p ? p.size : "half"),
-      hidden: !!c.hidden,
+      hidden: !!c.hidden, lock: !!c.lock && c.id !== "sparse",
     };
     if (STATI_TIPO[c.tipo]) n.stati = Array.isArray(c.stati) && c.stati.length === 3 ? c.stati.map((s) => String(s).slice(0, 20)) : clona(p && p.stati ? p.stati : STATI_TIPO[c.tipo]);
     return n;
   });
   // le sezioni di Bollo mai toccate prendono il nuovo ordine
-  if (v1 && cats.map((c) => c.id).join() === ORDINE_BOLLO) cats = ORDINE_INIZIALE.map((id) => cats.find((c) => c.id === id));
+  if (v1 && cats.map((c) => c.id).join() === ORDINE_BOLLO) cats = ORDINE_INIZIALE.map((id) => cats.find((c) => c.id === id)).filter(Boolean);
   const visti = new Set();
   cats = cats.filter((c) => !visti.has(c.id) && visti.add(c.id));
   if (!cats.some((c) => c.id === "sparse")) cats.push({ id: "sparse", ...clona(PREDEFINITE.sparse), hidden: false });
+  // la casella Credenziali arriva una volta sola: se poi la elimini non torna
+  if (!(j.v >= 3) && !cats.some((c) => c.id === "credenziali"))
+    cats.splice(cats.findIndex((c) => c.id === "sparse"), 0, { id: "credenziali", ...clona(PREDEFINITE.credenziali), hidden: false });
   const ids = new Set(cats.map((c) => c.id));
-  const voci = j.voci.filter((v) => v && v.id).map((v) => ({
+  const d = { v: 3, cats, voci: j.voci.filter((v) => v && v.id).map((v) => normVoce(v, ids)) };
+  if (j.cassa && j.cassa.id && j.cassa.pw) d.cassa = clona(j.cassa);   // le sezioni bloccate, cifrate (vedi cassa.js)
+  return d;
+}
+function normVoce(v, ids) {
+  return {
     id: String(v.id),
     cat: ids.has(v.cat) ? v.cat : "sparse",
     titolo: String(v.titolo || ""),
@@ -97,8 +107,8 @@ function normalizza(j) {
     arch: !!v.arch,
     creata: +v.creata || Date.now(),
     mod: +v.mod || +v.creata || Date.now(),
-  }));
-  return { v: 2, cats, voci };
+    ...(v.utente || v.pass ? { utente: String(v.utente || ""), pass: String(v.pass || "") } : {}),
+  };
 }
 
 function caricaDati() {
@@ -114,7 +124,8 @@ function caricaDati() {
   }
   return datiIniziali();
 }
-function salvaDati(D) {
+function salvaDati(D) { return cassaAperta() ? salvaCifrato() : scriviDati(D); }
+function scriviDati(D) {
   try { localStorage.setItem(CHIAVE_DATI, JSON.stringify(D)); return true; }
   catch { return false; }
 }
@@ -127,6 +138,7 @@ const PAROLE_CHIAVE = {
   spesa: /\b(latte|pane|uova|pasta|frutta|verdura|comprare|spesa|acqua|burro|riso|formaggio|carne|pesce|pollo|detersivo|caff[eè]|yogurt|mele|banane|pomodori|insalata|biscotti|zucchero|farina|olio|sale|carta igienica|shampoo|dentifricio)\b/i,
   fare: /\b(chiamare|telefonare|ricordare|pagare|prenotare|mandare|scrivere a|appuntamento|portare|ritirare|domani|scadenza|ricordarmi|devo|entro|lunedì|martedì|mercoledì|giovedì|venerdì|sabato|domenica)\b/i,
   idee: /\b(idea|e se|potrei|potremmo|invenzione|sarebbe bello|magari)\b/i,
+  credenziali: /\b(password|credenziali|username|nome utente|pin|accesso a|login)\b/i,
   progetti: /\b(progetto|sviluppare|app per|sito|funzione|prototipo|versione)\b/i,
 };
 

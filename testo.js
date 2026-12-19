@@ -253,6 +253,15 @@ function attivaRicco(box, barra, v) {
   disegna(); stato();
   box.ricco = {
     valore: () => ({ testo: testo.trim() ? testo : "", stile: testo.trim() ? aPezzi(lettere) : [] }),
+    // dettatura: il testo entra dove c'era il cursore (o in fondo), con lo stile di quel punto
+    inserisci: (t) => {
+      leggi();
+      const a = sel ? Math.min(sel[1], testo.length) : testo.length, p = testo.slice(0, a), d = testo.slice(a);
+      t = (p && !/\s$/.test(p) ? (/\n/.test(t) ? "\n" : " ") : "") + t + (d && !/^\s/.test(d) ? " " : "");
+      lettere.splice(a, 0, ...new Array(t.length).fill(lettere[a - 1] || ""));
+      testo = p + t + d; sel = [a + t.length, a + t.length];
+      disegna(); ricorda(true); avvisa();
+    },
     metti: (t, st) => { testo = t; lettere = perLettera(st, t.length); sel = null; disegna(); ricorda(true); stato(); },
   };
 }

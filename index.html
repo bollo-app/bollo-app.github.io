@@ -10,7 +10,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icona-192.png">
 <link rel="apple-touch-icon" href="icona-192.png">
-<link rel="stylesheet" href="style.css?v=9">
+<link rel="stylesheet" href="style.css?v=10">
 <script>
   /* il tema giusto subito, senza lampi */
   try { var p = JSON.parse(localStorage.getItem("note.pref") || "{}"), t = p.tema || "auto";
@@ -26,6 +26,9 @@
 <form id="barra" class="barra" autocomplete="off">
   <div class="barra-in">
     <textarea id="scrivi" rows="1" placeholder="Scrivi qualcosa…" aria-label="Scrivi una nota" enterkeyhint="enter"></textarea>
+    <button type="button" class="mic" data-az="detta" aria-label="Detta con la voce">
+      <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>
+    </button>
     <button type="submit" class="invia" aria-label="Aggiungi">
       <svg class="i i-piu" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
       <svg class="i i-invia" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
@@ -36,12 +39,14 @@
 <div id="fogli"></div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-<script src="icone.js?v=9"></script>
-<script src="nodo.js?v=9"></script>
-<script src="testo.js?v=9"></script>
-<script src="dati.js?v=9"></script>
-<script src="ia.js?v=9"></script>
-<script src="ui.js?v=9"></script>
-<script src="app.js?v=9"></script>
+<script src="icone.js?v=10"></script>
+<script src="nodo.js?v=10"></script>
+<script src="testo.js?v=10"></script>
+<script src="dati.js?v=10"></script>
+<script src="ia.js?v=10"></script>
+<script src="ui.js?v=10"></script>
+<script src="cassa.js?v=10"></script>
+<script src="detta.js?v=10"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>

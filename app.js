@@ -29,6 +29,7 @@ function salva() { if (!salvaDati(D)) toast("La memoria del telefono è piena: n
 
 /* ================= numeri e anteprime dei riquadri ================= */
 function aperte(c) {
+  if (c.lock) return 0;
   const vs = D.voci.filter((v) => v.cat === c.id && !v.arch);
   if (c.tipo === "lista") return vs.reduce((n, v) => n + v.righe.filter((r) => !r.f).length, 0);
   if (c.tipo === "media") return vs.filter((v) => (v.stato || 0) === 0).length;
@@ -43,6 +44,7 @@ function etichetta(c, n) {
   return n === 1 ? "nota" : "note";
 }
 function anteprime(c, quante) {
+  if (c.lock) return [];
   const vs = D.voci.filter((v) => v.cat === c.id && !v.arch).sort((a, b) => b.mod - a.mod);
   if (c.tipo === "lista") return vs.flatMap((v) => v.righe.filter((r) => !r.f).map((r) => ({ t: r.t }))).slice(0, quante);
   if (STATI_TIPO[c.tipo]) {
@@ -62,7 +64,8 @@ function statistiche(c) {
     const p = [0, 1, 2].map((i) => [vs.filter((v) => (v.stato || 0) === i).length, st[i]]).filter((x) => x[0]);
     return p.length ? p.map((x) => `${x[0]} ${x[1]}`).join(" · ") : "Ancora vuota";
   }
-  return vs.length ? `${vs.length} ${vs.length === 1 ? "nota" : "note"}` : "Ancora vuota";
+  const nomi = c.tipo === "segreti" ? ["credenziale", "credenziali"] : ["nota", "note"];
+  return vs.length ? `${vs.length} ${vs.length === 1 ? nomi[0] : nomi[1]}` : "Ancora vuota";
 }
 
 /* ================= HOME ================= */
@@ -80,14 +83,14 @@ function htmlTile(c, i, { finto = false } = {}) {
   const vuota = !D.voci.some((v) => v.cat === c.id && !v.arch);
   const tutto = !vuota && n === 0;
   const lista = prev.length ? prev.map((p) => `<span class="t-r${p.on ? " on" : ""}"><i></i><span>${esc(p.t)}</span></span>`).join("")
-    : `<span class="t-vuoto">${vuota ? "Ancora vuota" : "Tutto fatto ✓"}</span>`;
+    : `<span class="t-vuoto">${c.lock ? "Tocca per sbloccare" : vuota ? "Ancora vuota" : "Tutto fatto ✓"}</span>`;
   return `<div class="cella ${full ? "full" : "half"}${c.hidden ? " nascosta" : ""}" data-id="${c.id}" data-k="${c.id}" style="--i:${i};--dl:${-(hash(c.id) % 300)}ms;${stileCat(c)}">
     <button class="tile${k.scuro ? " scuro" : ""}" ${finto ? 'tabindex="-1"' : 'data-az="tile"'} style="${finto ? "" : `view-transition-name:t-${c.id}`}">
       <span class="t-sx">
         <span class="t-ico">${ico(c.icona)}</span>
         <span class="t-nome">${esc(c.nome || "Nuova sezione")}</span>
-        <span class="t-giu"><span class="t-num" data-n="${n}">${n}</span><span class="t-lab">${esc(tutto && c.tipo === "lista" ? "tutto fatto" : etichetta(c, n))}</span></span>
-        ${full ? "" : `<span class="t-prev">${prev[0] ? esc(prev[0].t) : vuota ? "Tocca per iniziare" : "Tutto fatto ✓"}</span>`}
+        <span class="t-giu">${c.lock ? `<span class="t-lucch">${ico("lucchetto")}</span><span class="t-lab">bloccata</span></span>` : `<span class="t-num" data-n="${n}">${n}</span><span class="t-lab">${esc(tutto && c.tipo === "lista" ? "tutto fatto" : etichetta(c, n))}</span></span>`}
+        ${full ? "" : `<span class="t-prev">${c.lock ? "Tocca per sbloccare" : prev[0] ? esc(prev[0].t) : vuota ? "Tocca per iniziare" : "Tutto fatto ✓"}</span>`}
       </span>
       ${full ? `<span class="t-lista">${lista}</span>` : ""}
       <span class="t-deco" aria-hidden="true">${ico(c.icona)}</span>
@@ -103,7 +106,7 @@ function htmlHome() {
   const vis = D.cats.filter((c) => !c.hidden), nas = D.cats.filter((c) => c.hidden);
   const daSpuntare = D.cats.filter((c) => c.tipo === "lista" && !c.hidden).reduce((n, c) => n + aperte(c), 0);
   const riass = daSpuntare ? `${daSpuntare} ${daSpuntare === 1 ? "cosa" : "cose"} da spuntare` : "";
-  const recenti = D.voci.filter((v) => !v.arch).sort((a, b) => b.mod - a.mod).slice(0, 5);
+  const recenti = D.voci.filter((v) => !v.arch && !bloccata(v.cat)).sort((a, b) => b.mod - a.mod).slice(0, 5);
   const data = ora.toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" });
   return `<div class="home${inModifica ? " modifica" : ""}${entrata ? " entra" : ""}">
     <header class="testa">
@@ -213,10 +216,13 @@ function htmlCard(v, c, i = 0) {
   const st = statiDi(c);
   const corpo = c.tipo === "parole"
     ? `<div class="parola">${esc(v.titolo || "—")}</div>${v.testo ? `<div class="trad">${esc(v.testo)}</div>` : ""}`
+    : c.tipo === "segreti" ? `<h3>${esc(titoloVoce(v))}</h3>${v.utente ? `<p class="c-sub">${esc(v.utente)}</p>` : ""}`
     : `<h3>${esc(titoloVoce(v))}</h3>${v.titolo && sottoTitolo(v) ? `<p class="c-sub">${esc(sottoTitolo(v))}</p>` : ""}`;
   const meta = [];
   if (st) meta.push(chipStato(v, st));
   if (c.tipo === "media" && (v.stato === 2 || v.voto)) meta.push(stelle(v));
+  if (v.utente) meta.push(`<button class="chip-copia" data-az="copiacampo" data-c="utente">${ico("copia")}Utente</button>`);
+  if (v.pass) meta.push(`<button class="chip-copia" data-az="copiacampo" data-c="pass">${ico("copia")}Password</button>`);
   (v.tag || []).slice(0, 3).forEach((t) => meta.push(`<span class="tag">#${esc(t)}</span>`));
   meta.push(`<span class="quando">${quando(v.mod)}</span>`);
   return `<article class="card" data-tipo="voce" data-id="${v.id}" data-k="${v.id}" style="--i:${i}">
@@ -251,13 +257,14 @@ function htmlRiga(v, r) {
 
 /* ================= DISEGNARE ================= */
 function render() {
-  if (vista.n === "cat" && !cat(vista.id)) vista = { n: "home" };
+  if (vista.n === "cat" && (!cat(vista.id) || (bloccata(vista.id) && !cassaAperta()))) vista = { n: "home" };
+  document.body.classList.toggle("senza-mic", vista.n === "cat" && (bloccata(vista.id) || cat(vista.id).tipo === "segreti"));
   document.body.classList.toggle("in-cat", vista.n === "cat");
   if (vista.n === "cat") {
     const c = cat(vista.id);
     app.innerHTML = htmlCat(c);
     colori(c, { colore: c.colore }, c);
-    $("#scrivi").placeholder = c.tipo === "lista" ? `Aggiungi a ${c.nome}…` : `Scrivi in ${c.nome}…`;
+    $("#scrivi").placeholder = c.tipo === "lista" ? `Aggiungi a ${c.nome}…` : c.tipo === "segreti" ? "Nome del sito o dell'app…" : `Scrivi in ${c.nome}…`;
   } else {
     app.innerHTML = htmlHome();
     dopoHome();
@@ -294,15 +301,18 @@ function aggiornaBarretta() {
 addEventListener("scroll", () => { if (!scrollInAttesa) { scrollInAttesa = true; requestAnimationFrame(aggiornaBarretta); } }, { passive: true });
 
 /* ================= NAVIGARE ================= */
-function apriCat(id, { senzaStrato = false } = {}) {
+async function apriCat(id, { senzaStrato = false } = {}) {
   if (!cat(id)) return;
+  if (bloccata(id) && !(await sblocca(cat(id)))) return;
   scrollHome = scrollY;
   filtro = "tutti";
   transizione(() => { vista = { n: "cat", id }; render(); scrollTo(0, 0); });
   if (!senzaStrato) spingi({ tipo: "cat", id, chiudi: () => tornaHome() });
 }
 function tornaHome() {
-  transizione(() => { vista = { n: "home" }; entrata = false; render(); scrollTo(0, scrollHome); });
+  vista = { n: "home" };   // subito: la cassaforte non deve aspettare l'animazione
+  transizione(() => { entrata = false; render(); scrollTo(0, scrollHome); });
+  chiudiCassa();
 }
 
 /* ================= SCRIVERE DI GETTO ================= */
@@ -337,11 +347,12 @@ function doveLaMetto(testo) {
       <span class="cs-t"><small>Ti consiglio</small><strong>${esc(prima.nome)}</strong></span>${ico("sposta", "cs-freccia")}</button>` : ""}
     <p class="f-sotto">${prima ? "Oppure scegli tu:" : "Scegli tu dove va:"}</p>
     <div class="scelte">${altre.map((c) => `<button class="scelta" data-az="casa" data-id="${c.id}" style="${stileCat(c)}"><span>${ico(c.icona)}</span>${esc(c.nome)}</button>`).join("")}</div>
-    ${chiaveIA() ? `<button class="btn ia largo" data-az="ia1">${ico("scintilla")} Lascia fare all'IA</button>` : ""}
+    ${chiaveIA() && !(prima && prima.lock) ? `<button class="btn ia largo" data-az="ia1">${ico("scintilla")} Lascia fare all'IA</button>` : ""}
   </div>`);
 }
 
-function nuovaIn(catId) {
+async function nuovaIn(catId) {
+  if (bloccata(catId) && !(await sblocca(cat(catId)))) return;
   const c = catO(catId);
   const v = aggiungiA(c.id, { titolo: c.tipo === "lista" ? "" : "" });
   salva();
@@ -363,19 +374,19 @@ barra.addEventListener("submit", (e) => {
   const t = scrivi.value;   // così com'è: spazi e righe vuote compresi
   vibra(8);
   if (!t.trim()) { if (vista.n === "cat") nuovaQui(); else sceltaNuova(); return; }
-  if (vista.n === "cat") {
-    const c = cat(vista.id);
-    if (filtro !== "tutti") filtro = "tutti";
-    const v = mettiIn(c.id, t);
-    pulisciBarra();
-    rifai();
-    if (c.id === "progetti") { scrivi.blur(); editor(v.id); return; }   // un progetto nuovo si configura subito
-    toast(c.tipo === "lista" ? "Aggiunto alla lista" : "Aggiunta", null);
-    setTimeout(() => { const el = $(`[data-id="${v.id}"]`, app); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); }, 80);
-    return;
-  }
-  doveLaMetto(t);
+  if (vista.n === "cat") aggiungiQui(t); else doveLaMetto(t);
 });
+// Aggiunge alla sezione aperta, scritto o dettato
+function aggiungiQui(t) {
+  const c = cat(vista.id);
+  if (filtro !== "tutti") filtro = "tutti";
+  const v = mettiIn(c.id, t);
+  pulisciBarra();
+  rifai();
+  if (c.id === "progetti" || c.tipo === "segreti") { scrivi.blur(); editor(v.id); return; }   // un progetto nuovo si configura subito
+  toast(c.tipo === "lista" ? "Aggiunto alla lista" : "Aggiunta", null);
+  setTimeout(() => { const el = $(`[data-id="${v.id}"]`, app); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); }, 80);
+}
 function nuovaQui() {
   const c = cat(vista.id);
   if (c.tipo === "lista") {
@@ -406,14 +417,21 @@ function htmlLettura(v) {
   return `<div class="le-testa">
       <button class="tondo-s" data-az="chiudi" aria-label="Indietro">${ico("indietro")}</button>
       <span class="le-cat">${ico(c.icona)}<span>${esc(c.nome)}</span></span><span class="spazio"></span>
-      <button class="tondo-s" data-az="copiatesto" aria-label="Copia il testo">${ico("copia")}</button>
+      ${c.tipo === "segreti" ? "" : `<button class="tondo-s" data-az="copiatesto" aria-label="Copia il testo">${ico("copia")}</button>`}
       <button class="tondo-s pieno" data-az="modificavoce" aria-label="Modifica">${ico("penna")}</button>
     </div>
     <article class="le${c.tipo === "parole" ? " le-parole" : ""}">
       ${!uguale && !tagliato && titoloVoce(v) ? `<h1 class="le-tit">${esc(v.titolo || (testo ? "" : "Senza titolo"))}</h1>` : ""}
+      ${c.tipo === "segreti" ? htmlCampi(v) : ""}
       ${testo ? `<div class="le-testo">${corpo}</div>` : ""}
       <footer class="le-piede">${meta.length ? `<div class="le-meta">${meta.join("")}</div>` : ""}<p class="ed-info">Creata ${quando(v.creata)}${v.mod - v.creata > 60000 ? ` · modificata ${quando(v.mod)}` : ""}</p></footer>
     </article>`;
+}
+function htmlCampi(v) {
+  return [["utente", "Utente o email"], ["pass", "Password"]].filter((x) => v[x[0]]).map(([k, n]) => `<div class="le-campo" data-id="${v.id}">
+    <span><small>${n}</small><strong class="${k}">${k === "pass" ? "••••••••" : esc(v[k])}</strong></span>
+    ${k === "pass" ? `<button class="tondo-s" data-az="vedicampo" aria-label="Mostra o nascondi la password">${ico("occhio")}</button>` : ""}
+    <button class="tondo-s" data-az="copiacampo" data-c="${k}" aria-label="Copia ${k === "pass" ? "la password" : "l'utente"}">${ico("copia")}</button></div>`).join("");
 }
 function lettura(id) {
   const v = voce(id); if (!v) return;
@@ -438,12 +456,15 @@ function fogliDi(id) {
 async function copiaTesto(id) {
   const v = voce(id), c = catO(v.cat);
   const t = TESTUALI.includes(c.tipo) ? v.testo || v.titolo : [v.titolo, v.testo].filter(Boolean).join(c.tipo === "parole" ? " = " : "\n");
-  try { await navigator.clipboard.writeText(t); vibra(10); toast("Testo copiato"); }
+  copia(t, "Testo copiato");
+}
+async function copia(t, fatto) {
+  try { await navigator.clipboard.writeText(t); vibra(10); toast(fatto); }
   catch {
     const a = document.createElement("textarea");
     a.value = t; a.style.cssText = "position:fixed;top:0;opacity:0"; document.body.appendChild(a); a.select();
     const ok = document.execCommand("copy"); a.remove();
-    toast(ok ? "Testo copiato" : "Non riesco a copiare: tieni premuto sul testo e scegli «Copia».");
+    toast(ok ? fatto : "Non riesco a copiare: tieni premuto sul testo e scegli «Copia».");
   }
 }
 
@@ -451,21 +472,25 @@ async function copiaTesto(id) {
 function editor(id, nuova = false) {
   const v = voce(id); if (!v) return;
   const c = catO(v.cat), st = statiDi(c);
-  const lab = { lista: "Note sulla lista", media: "Autore, note, dove trovarlo…", parole: "", idea: "Scrivi l'idea", nota: "Scrivi qui" }[c.tipo];
-  const ricco = c.tipo !== "parole";   // qui il testo si può formattare
+  const lab = { lista: "Note sulla lista", media: "Autore, note, dove trovarlo…", parole: "", segreti: "Note", idea: "Scrivi l'idea", nota: "Scrivi qui" }[c.tipo];
+  const ricco = c.tipo !== "parole" && c.tipo !== "segreti";   // qui il testo si può formattare
+  const mic = ricco && !c.lock ? `<button type="button" class="detta-qui" data-az="dettaqui">${ico("microfono")} Detta</button>` : "";
   const f = foglio(`<div class="ed">
     <div class="ed-su"><div class="ed-testa">
       <button class="pill-cat" data-az="sposta">${ico(c.icona)}<span>${esc(c.nome)}</span>${ico("giu")}</button>
       <span class="spazio"></span>${ricco ? htmlAnnulla() : ""}
-      ${chiaveIA() ? `<button class="tondo-s ia-btn" data-az="iasistema" aria-label="Sistema con l'IA">${ico("scintilla")}</button>` : ""}
+      ${chiaveIA() && !c.lock && c.tipo !== "segreti" ? `<button class="tondo-s ia-btn" data-az="iasistema" aria-label="Sistema con l'IA">${ico("scintilla")}</button>` : ""}
       <button class="tondo-s pieno" data-az="chiudi" aria-label="Fatto">${ico("check")}</button>
     </div>${ricco ? htmlBarra() : ""}</div>
-    <textarea class="ed-tit" id="e-t" rows="1" placeholder="${c.tipo === "parole" ? "Parola" : c.tipo === "lista" ? "Nome della lista" : "Titolo"}">${esc(v.titolo)}</textarea>
+    <textarea class="ed-tit" id="e-t" rows="1" placeholder="${c.tipo === "parole" ? "Parola" : c.tipo === "lista" ? "Nome della lista" : c.tipo === "segreti" ? "Sito o app" : "Titolo"}">${esc(v.titolo)}</textarea>
     ${c.tipo === "parole" ? `<input class="ed-trad" id="e-x" placeholder="Traduzione" value="${esc(v.testo)}" autocomplete="off">` : ""}
-    ${c.tipo === "lista" ? `<label class="ed-lab" for="e-r">Cose della lista, una per riga</label><textarea id="e-r" class="campo" rows="6">${esc(v.righe.map((r) => r.t).join("\n"))}</textarea>` : ""}
+    ${c.tipo === "segreti" ? `<label class="ed-lab" for="e-u">Utente o email</label><input id="e-u" class="campo" value="${esc(v.utente || "")}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+      ${campoPassword("e-p", "Password")}
+      <label class="ed-lab" for="e-x">Note</label><textarea id="e-x" class="campo" rows="4">${esc(v.testo)}</textarea>` : ""}
+    ${c.tipo === "lista" ? `<div class="lab-riga"><label class="ed-lab" for="e-r">Cose della lista, una per riga</label>${mic}</div><textarea id="e-r" class="campo" rows="6">${esc(v.righe.map((r) => r.t).join("\n"))}</textarea>` : ""}
     ${st ? `<label class="ed-lab">Stato</label><div class="segmenti" id="e-s">${st.map((s, i) => `<button data-az="e-stato" data-i="${i}" class="${(v.stato || 0) === i ? "on" : ""}">${esc(s)}</button>`).join("")}</div>` : ""}
     ${c.tipo === "media" ? `<label class="ed-lab">Voto</label>${stelle(v, true)}` : ""}
-    ${c.tipo !== "parole" ? `<label class="ed-lab" id="e-xl">${esc(lab)}</label><div id="e-x" class="ricco${TESTUALI.includes(c.tipo) ? " lungo" : ""}" contenteditable="plaintext-only" role="textbox" aria-multiline="true" aria-labelledby="e-xl" data-vuoto="Scrivi qui…" autocapitalize="sentences"></div>` : ""}
+    ${ricco ? `<div class="lab-riga"><label class="ed-lab" id="e-xl">${esc(lab)}</label>${c.tipo === "lista" ? "" : mic}</div><div id="e-x" class="ricco${TESTUALI.includes(c.tipo) ? " lungo" : ""}" contenteditable="plaintext-only" role="textbox" aria-multiline="true" aria-labelledby="e-xl" data-vuoto="Scrivi qui…" autocapitalize="sentences"></div>` : ""}
     <label class="ed-lab" for="e-g">Etichette</label><input id="e-g" class="campo" placeholder="es. regalo, estate" value="${esc((v.tag || []).join(", "))}" autocomplete="off">
     <p class="ed-info">Creata ${quando(v.creata)}${v.mod - v.creata > 60000 ? ` · modificata ${quando(v.mod)}` : ""}</p>
     <div class="ed-azioni">
@@ -475,11 +500,12 @@ function editor(id, nuova = false) {
   </div>`, { alto: true, stile: stileCat(c), chiusura: () => fineEditor(v.id) });
   f.dataset.voce = v.id;
   if (ricco) attivaRicco($("#e-x", f), $(".ed-su", f), v);
+  if (c.tipo === "segreti") $("#e-p", f).value = v.pass || "";
   const tit = $("#e-t", f);
   const alza = () => { tit.style.height = "auto"; tit.style.height = tit.scrollHeight + "px"; };
   requestAnimationFrame(alza);
   tit.addEventListener("input", alza);
-  tit.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); const x = $("#e-x, #e-r", f); if (x) x.focus(); } });
+  tit.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); const x = $("#e-u, #e-x, #e-r", f); if (x) x.focus(); } });
   f.addEventListener("input", () => leggiEditor(f, v));
   if (nuova) setTimeout(() => { const el = c.tipo === "lista" ? $("#e-r", f) : tit; el.focus(); }, 380);
 }
@@ -488,6 +514,7 @@ function leggiEditor(f, v) {
   v.titolo = $("#e-t", f).value.replace(/\s*\n\s*/g, " ").trim();
   const x = $("#e-x", f); if (x && x.ricco) Object.assign(v, x.ricco.valore());   // il testo resta come lo scrivi, lo stile sta a parte
   else if (x) { v.testo = x.value.trim(); v.stile = []; }
+  const u = $("#e-u", f); if (u) { v.utente = u.value.trim(); v.pass = $("#e-p", f).value; }
   const r = $("#e-r", f);
   if (r) {
     const vecchie = new Map(v.righe.map((q) => [q.t, q]));
@@ -500,13 +527,18 @@ function leggiEditor(f, v) {
 
 function fineEditor(id) {
   const v = voce(id);
-  if (v && !v.titolo && !v.testo && !v.righe.length) { D.voci = D.voci.filter((x) => x !== v); salva(); }
+  if (v && !v.titolo && !v.testo && !v.righe.length && !v.utente && !v.pass) { D.voci = D.voci.filter((x) => x !== v); salva(); }
+  richiudi();
   setTimeout(() => { rifai(); aggiornaLettura(id); }, 60);
 }
 
 function spostaVoce(v, nuovaCat) {
   const da = catO(v.cat), a = catO(nuovaCat);
   if (da.id === a.id) return;
+  if (da.tipo === "segreti" && a.tipo !== "segreti") {
+    v.testo = [v.utente && "Utente: " + v.utente, v.pass && "Password: " + v.pass, v.testo].filter(Boolean).join("\n"); v.stile = [];
+    delete v.utente; delete v.pass;
+  }
   if (a.tipo === "lista" && da.tipo !== "lista" && !v.righe.length) {
     const linee = [v.titolo, ...v.testo.split("\n")].map((t) => t.trim()).filter(Boolean);
     v.righe = linee.map((t) => ({ id: uid(), t, f: false })); v.titolo = ""; v.testo = ""; v.stile = [];
@@ -546,7 +578,8 @@ function editorCat(id) {
     <div class="segmenti" id="ec-dim"><button data-az="ec-dim" data-k="half" class="${ec.size === "half" ? "on" : ""}">${ico("meta")} Metà riga</button><button data-az="ec-dim" data-k="full" class="${ec.size === "full" ? "on" : ""}">${ico("intera")} Riga intera</button></div>
     <div id="ec-stati"></div>
     <button class="btn pri largo grande" data-az="ec-salva">${nuova ? "Crea la sezione" : "Salva"}</button>
-    ${!nuova && id !== "sparse" ? `<button class="btn rosso-t largo" data-az="ec-elimina">${ico("cestino")} Elimina la sezione</button>` : ""}
+    ${!nuova && id !== "sparse" ? `<button class="btn sec largo" style="margin-top:10px" data-az="ec-blocco">${ico("lucchetto")} ${c0.lock ? "Togli il blocco" : "Blocca la sezione"}</button>
+    <button class="btn rosso-t largo" data-az="ec-elimina">${ico("cestino")} Elimina la sezione</button>` : ""}
   </div>`, { alto: true, classe: "f-ec" });
   $("#ec-n").addEventListener("input", (e) => { ec.nome = e.target.value; ecAnteprima(); });
   ecStati(); ecAnteprima();
@@ -573,7 +606,7 @@ function salvaCat() {
     if (STATI_TIPO[cat(id).tipo]) cat(id).stati = ec.stati && ec.stati.length === 3 ? ec.stati : STATI_TIPO[cat(id).tipo];
   } else {
     id = uid();
-    const nuova = { id, tipo: ec.tipo, hidden: false, ...dati };
+    const nuova = { id, tipo: ec.tipo, hidden: false, lock: ec.tipo === "segreti", ...dati };
     if (STATI_TIPO[ec.tipo]) nuova.stati = ec.stati && ec.stati.length === 3 ? ec.stati : clona(STATI_TIPO[ec.tipo]);
     let dopo = -1;
     D.cats.forEach((c, i) => { if (!c.hidden) dopo = i; });
@@ -588,6 +621,7 @@ function salvaCat() {
 }
 async function eliminaCat(id) {
   const c = cat(id), n = D.voci.filter((v) => v.cat === id).length;
+  if (c.lock && D.cassa) { toast("Prima togli il blocco: così vedi cosa c'è dentro.", null, null, 5000); return; }
   const ok = await chiedi(`Eliminare «${c.nome}»?`, n ? `Le sue ${n} schede non si perdono: le sposto in «${catO("sparse").nome}».` : "La sezione è vuota.", { si: "Elimina", pericolo: true });
   if (!ok) return;
   D.voci.forEach((v) => { if (v.cat === id) v.cat = "sparse"; });
@@ -628,6 +662,7 @@ function azioniTile(id) {
       <button data-az="at-fondo">${ico("fondo")}<span>Sposta in fondo</span></button>
       <div class="menu-riga">${ico("intera")}<span>Larghezza</span><div class="segmenti mini"><button data-az="at-dim" data-k="half" class="${c.size === "half" ? "on" : ""}">Metà</button><button data-az="at-dim" data-k="full" class="${c.size === "full" ? "on" : ""}">Intera</button></div></div>`}
       <button data-az="at-nascondi">${ico(c.hidden ? "occhio" : "nascosto")}<span>${c.hidden ? "Rimetti nella home" : "Nascondi dalla home"}</span></button>
+      ${id === "sparse" ? "" : `<button data-az="at-blocco">${ico("lucchetto")}<span>${c.lock ? "Togli il blocco" : "Blocca con password o impronta"}</span></button>`}
       <button data-az="at-modifica">${ico("penna")}<span>Nome, colore e simbolo…</span></button>
       ${inModifica ? "" : `<button data-az="at-personalizza">${ico("griglia")}<span>Personalizza tutta la home</span></button>`}
     </div></div>`, { stile: stileCat(c), classe: "f-at" }).dataset.cat = id;
@@ -751,13 +786,13 @@ function eliminaVoce(v, el) {
   D.voci.splice(i, 1); salva(); vibra(12);
   const fatto = () => rifai();
   if (el) collassa(el, fatto); else fatto();
-  toast("Scheda eliminata", "Annulla", () => { D.voci.splice(Math.min(i, D.voci.length), 0, v); salva(); rifai(); });
+  toast("Scheda eliminata", "Annulla", () => conSblocco(v.cat, () => { D.voci.splice(Math.min(i, D.voci.length), 0, v); salva(); rifai(); }));
 }
 function archiviaVoce(v, el) {
   v.arch = !v.arch; salva(); vibra(10);
   const fatto = () => rifai();
   if (el) collassa(el, fatto); else fatto();
-  toast(v.arch ? "Archiviata" : "Rimessa tra le attive", "Annulla", () => { v.arch = !v.arch; salva(); rifai(); });
+  toast(v.arch ? "Archiviata" : "Rimessa tra le attive", "Annulla", () => conSblocco(v.cat, () => { const x = voce(v.id) || v; x.arch = !x.arch; salva(); rifai(); }));
 }
 function azioneScorri(par, dir) {
   if (par.dataset.tipo === "voce") {
@@ -773,7 +808,7 @@ function azioneScorri(par, dir) {
       const i = v.righe.findIndex((r) => r.id === par.dataset.r); if (i < 0) return;
       const [r] = v.righe.splice(i, 1); v.mod = Date.now(); salva(); vibra(10);
       collassa(par, () => { par.remove(); aggiornaAnello(v); });
-      toast(`«${r.t}» tolto`, "Annulla", () => { v.righe.splice(i, 0, r); salva(); rifaiLista(v.id); aggiornaAnello(v); });
+      toast(`«${r.t}» tolto`, "Annulla", () => conSblocco(v.cat, () => { const x = voce(v.id) || v; x.righe.splice(i, 0, r); salva(); rifaiLista(x.id); aggiornaAnello(x); }));
     }
   }
 }
@@ -847,6 +882,12 @@ function impostazioni() {
       <div class="riga-imp"><span>${ico("vibra")} Vibrazione al tocco</span><button class="interr${PREF.vibra ? " on" : ""}" data-az="vibra" role="switch" aria-checked="${PREF.vibra}" aria-label="Vibrazione"></button></div>
       <button class="riga-imp freccia" data-az="personalizza">${ico("griglia")}<span>Personalizza la home</span>${ico("indietro", "giro")}</button>
     </div>
+    <div class="gruppo"><h4>Sezioni bloccate</h4>
+      ${D.cassa ? `<p class="nota-imp">Il contenuto è cifrato, anche nelle copie di sicurezza: per leggerlo serve la password. Si richiudono da sole quando esci.</p>
+      <div class="riga-imp"><span>${ico("impronta")} Apri con l'impronta</span><button class="interr${impronta() ? " on" : ""}" data-az="impronta" role="switch" aria-checked="${!!impronta()}" aria-label="Apri con l'impronta"></button></div>
+      <button class="riga-imp freccia" data-az="cambiapw">${ico("chiave")}<span>Cambia password</span>${ico("indietro", "giro")}</button>`
+      : `<p class="nota-imp">La password la scegli la prima volta che apri una sezione bloccata, come Credenziali. Per bloccarne un'altra, tieni premuto il suo riquadro nella home.</p>`}
+    </div>
     <div class="gruppo"><h4>Copia e ripristino</h4>
       <p class="nota-imp">Le tue note stanno solo su questo telefono. Salva ogni tanto una copia: ti serve se cambi telefono o se cancelli i dati di Chrome. ${esc(ultima)}</p>
       <button class="riga-imp freccia due-righe" data-az="esporta">${ico("scarica")}<span>Scarica una copia<small>Un file con tutte le tue schede, nei Download</small></span>${ico("indietro", "giro")}</button>
@@ -856,19 +897,19 @@ function impostazioni() {
       <input type="file" id="file" hidden>
     </div>
     <div class="gruppo"><h4>Intelligenza artificiale</h4>
-      ${k ? `<p class="nota-imp"><b class="ok">${ico("check")} Collegata</b> (chiave ${esc(chiaveCorta())}). Il testo parte verso Google solo quando premi un pulsante con ${ico("scintilla", "in-linea")}.</p>
+      ${k ? `<p class="nota-imp"><b class="ok">${ico("check")} Collegata</b> (chiave ${esc(chiaveCorta())}). Il testo parte verso Google solo quando premi un pulsante con ${ico("scintilla", "in-linea")} o quando detti a voce. Le sezioni bloccate non partono mai.</p>
         <button class="btn rosso-t largo" data-az="scollega">Scollega l'IA</button>`
       : `<p class="nota-imp">Facoltativa. Con l'IA, quello che scrivi di getto diventa una scheda ordinata e finisce nella sezione giusta. Serve una chiave gratuita di Google: apri <b>aistudio.google.com/apikey</b>, creala e incollala qui. Resta solo su questo telefono.</p>
         <input id="k" class="campo" placeholder="Incolla qui la chiave (AQ.… o AIza…)" autocomplete="off" autocapitalize="off" spellcheck="false">
         <button class="btn pri largo" data-az="collega">${ico("chiave")} Collega</button>`}
     </div>
-    <p class="versione">Note · versione 9 · ${D.voci.length} ${D.voci.length === 1 ? "scheda" : "schede"} in ${D.cats.length} sezioni</p>
+    <p class="versione">Note · versione 10 · ${D.voci.length} ${D.voci.length === 1 ? "scheda" : "schede"} in ${D.cats.length} sezioni</p>
   </div>`, { alto: true });
   $("#file").addEventListener("change", (e) => { const fl = e.target.files[0]; e.target.value = ""; ripristina(fl); });
 }
 
 function fileCopia(ext) {
-  const testo = JSON.stringify({ app: "Note", salvata: new Date().toISOString(), ...D }, null, 1);
+  const testo = JSON.stringify({ app: "Note", salvata: new Date().toISOString(), ...datiPubblici() }, null, 1);
   const nome = `note-copia-${new Date().toISOString().slice(0, 10)}.${ext}`;
   return { testo, nome };
 }
@@ -949,7 +990,7 @@ async function iaOrganizza(f, testi, originali, pulisci) {
     proposte = { voci, originali, pulisci };
     // quello che verrà salvato davvero, in base alla sezione scelta
     const mostra = (p, c) => { const s = schedaDa(p, c, p.titolo); return s.righe.length ? s.righe.map((r) => "• " + r.t).join("\n") : s.testo; };
-    const opz = (p) => D.cats.map((c) => `<option value="${c.id}"${(p.categoria || (p.nuova ? "" : "sparse")) === c.id ? " selected" : ""}>${esc(c.nome)}</option>`).join("")
+    const opz = (p) => D.cats.filter((c) => !c.lock && c.tipo !== "segreti").map((c) => `<option value="${c.id}"${(p.categoria || (p.nuova ? "" : "sparse")) === c.id ? " selected" : ""}>${esc(c.nome)}</option>`).join("")
       + (p.nuova ? `<option value="nuova"${!p.categoria ? " selected" : ""}>＋ Nuova sezione: ${esc(p.nuova)}</option>` : "");
     $(".f-corpo", f).innerHTML = `<div class="proposte"><h2 class="f-tit">${ico("scintilla")} Ecco la mia proposta</h2>
       <p class="f-testo">Cambia quello che vuoi. Niente è salvato finché non confermi.</p>
@@ -1063,6 +1104,14 @@ const azioni = {
   apri: (el) => { const id = el.dataset.id || idDi(el); vibra(5); apriVoce(id); },
   modificavoce: () => { vibra(6); editor(foglioInCima().dataset.voce); },
   copiatesto: () => copiaTesto(foglioInCima().dataset.voce),
+  detta: dettaBarra, dettaqui: dettaEditor,
+  copiacampo: (el) => { const v = voce(idDi(el)); copia(v[el.dataset.c], el.dataset.c === "pass" ? "Password copiata" : "Utente copiato"); },
+  vedicampo: (el) => { const s = $("strong", el.parentElement), v = voce(idDi(el)), vedo = !s.dataset.vista; if (vedo) s.dataset.vista = "1"; else delete s.dataset.vista; s.textContent = vedo ? v.pass : "••••••••"; el.innerHTML = ico(vedo ? "nascosto" : "occhio"); vibra(5); },
+  vedipw: (el) => { const i = $("input", el.parentElement), vedo = i.type === "password"; i.type = vedo ? "text" : "password"; el.innerHTML = ico(vedo ? "nascosto" : "occhio"); },
+  impronta: () => chiudi(1, cambiaImpronta),
+  cambiapw: () => chiudi(1, cambiaPassword),
+  "at-blocco": () => { const id = foglioInCima().dataset.cat; chiudi(strati.length, () => cambiaBlocco(id)); },
+  "ec-blocco": () => { const id = ec.id; chiudi(strati.length, () => cambiaBlocco(id)); },
   stato: (el) => {
     const v = voce(idDi(el)), st = statiDi(catO(v.cat));
     v.stato = ((v.stato || 0) + 1) % 3; v.mod = Date.now(); salva(); vibra(v.stato === 2 ? [8, 30, 8] : 8);
@@ -1084,7 +1133,7 @@ const azioni = {
     const v = voce(idDi(el)), tolte = v.righe.filter((r) => r.f), prima = v.righe.slice();
     v.righe = v.righe.filter((r) => !r.f); v.mod = Date.now(); salva(); vibra(10);
     rifaiLista(v.id);
-    toast(`${tolte.length} ${tolte.length === 1 ? "cosa tolta" : "cose tolte"} dalla lista`, "Annulla", () => { v.righe = prima; salva(); rifaiLista(v.id); });
+    toast(`${tolte.length} ${tolte.length === 1 ? "cosa tolta" : "cose tolte"} dalla lista`, "Annulla", () => conSblocco(v.cat, () => { const x = voce(v.id) || v; x.righe = prima; salva(); rifaiLista(x.id); }));
   },
   ripassa: () => ripasso(cat(vista.id)),
   gira: (el) => { el.classList.toggle("girata"); vibra(6); },
@@ -1096,9 +1145,11 @@ const azioni = {
     foglio(`<div class="dove"><h2 class="f-tit">Sposta in…</h2><div class="scelte grandi">${D.cats.map((c) =>
       `<button class="scelta${c.id === v.cat ? " qui" : ""}" data-az="sposta-in" data-id="${c.id}" style="${stileCat(c)}"><span>${ico(c.icona)}</span>${esc(c.nome)}</button>`).join("")}</div></div>`).dataset.voce = v.id;
   },
-  "sposta-in": (el) => {
+  "sposta-in": async (el) => {
     const v = voce(foglioInCima().dataset.voce), a = cat(el.dataset.id);
     if (a.id === v.cat) { chiudi(); return; }
+    if (a.lock && !(await sblocca(a))) return;
+    if (bloccata(v.cat) && !a.lock && !(await chiedi(`Spostare in «${a.nome}»?`, "Lì non c'è il blocco: chi apre l'app potrà leggerla.", { si: "Sposta" }))) return;
     spostaVoce(v, a.id); vibra(10);
     chiudi(fogliDi(v.id), () => toast(`Spostata in «${a.nome}»`, "Apri", () => apriCat(a.id)));
   },
@@ -1110,9 +1161,11 @@ const azioni = {
   elimina: () => { const v = voce(foglioInCima().dataset.voce); chiudi(fogliDi(v.id), () => { const el = $(`[data-tipo="voce"][data-id="${v.id}"], .lista[data-id="${v.id}"]`, app); eliminaVoce(v, el); }); },
   iasistema: iaSistema, usaia: usaIA,
   // dove la metto / nuova
-  casa: (el) => {
+  casa: async (el) => {
     const id = el.dataset.id, c = cat(id), prima = aperte(c);
+    if (c.lock && !(await sblocca(c))) return;
     const nuova = mettiIn(id, inAttesa); pulisciBarra(); vibra(10);
+    if (c.lock) richiudi();
     chiudi(1, () => {
       if (vista.n !== "home") { rifai(); if (id === "progetti") editor(nuova.id); return; }
       entrata = false; render();

@@ -46,6 +46,10 @@ const ICONE = {
   invio: '<path d="M12 19V5M6 11l6-6 6 6"/>',
   evidenzia: '<path d="m9 14.5-2.500 2.500v2.500h3.500l1.500-1.500"/><path d="m9 14.500 3 3L20.500 9l-4-4z"/>',
   gomma: '<path d="M8.500 19.500 3.800 14.800a1.800 1.800 0 0 1 0-2.500l8-8a1.800 1.800 0 0 1 2.500 0l5.400 5.400a1.800 1.800 0 0 1 0 2.500l-7.300 7.300zM20 19.500H8.500M8 8l7.500 7.500"/>',
+  microfono: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/>',
+  stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="2.5" fill="currentColor"/>',
+  lucchetto: '<rect x="4.5" y="10.5" width="15" height="10" rx="3"/><path d="M8 10.5v-3a4 4 0 0 1 8 0v3M12 14.5v2"/>',
+  impronta: '<path d="M6 7.5A7.5 7.5 0 0 1 19.5 12c0 2 0 3.500-.5 5M4.500 12c0-.8.100-1.500.300-2.200M4.500 16c.4-1.200.5-2.500.5-4"/><path d="M8 19.500c.8-2.300 1-4.500 1-7.500a3 3 0 0 1 6 0c0 3.500-.4 6-1.300 8.500M12 12c0 3.500-.3 6-1.300 8.800M16.800 20.500l.5-1.500"/>',
   copia: '<rect x="8.5" y="8.5" width="12" height="12" rx="3"/><path d="M15.5 8.5v-2a3 3 0 0 0-3-3h-6a3 3 0 0 0-3 3v6a3 3 0 0 0 3 3h2"/>',
   scarica: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
   carica: '<path d="M12 15V4M7 9l5-5 5 5M5 20h14"/>',
@@ -66,7 +70,7 @@ const ICONE = {
 };
 
 // I simboli che si possono scegliere per una sezione
-const ICONE_CAT = ["libro", "film", "parole", "carrello", "spunta", "lampadina", "strati", "graffetta", "cuore", "musica", "regalo", "aereo",
+const ICONE_CAT = ["lucchetto", "libro", "film", "parole", "carrello", "spunta", "lampadina", "strati", "graffetta", "cuore", "musica", "regalo", "aereo",
   "posate", "manubrio", "foglia", "stella", "gioco", "foto", "soldi", "casa", "codice", "luogo", "calendario", "penna", "zampa"];
 
 function ico(nome, classe = "") {

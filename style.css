@@ -675,3 +675,37 @@ body.con-foglio .toast { bottom: calc(24px + env(safe-area-inset-bottom)); }
 .tb .tb-tinta.nessuna { background: var(--sup2); font-weight: 700; }
 .ed-testa .tb { display: flex; }
 .ed-testa .pill-cat { min-width: 0; } .ed-testa .pill-cat > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ================= DETTATURA ================= */
+.mic { flex: none; width: 44px; height: 48px; display: grid; place-items: center; border: 0; background: none; color: var(--tenue); border-radius: 16px; transition: transform .3s var(--molla); }
+.mic:active { transform: scale(.86); } .mic .i { width: 23px; height: 23px; }
+body.senza-mic .mic { display: none; }
+.lab-riga { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
+.detta-qui { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px 0 11px; border: 0; border-radius: 14px; background: var(--sup2); color: var(--testo); font-size: 14.5px; font-weight: 620; margin-bottom: 4px; }
+.detta-qui .i { width: 18px; height: 18px; } .detta-qui:active { transform: scale(.95); }
+.detta { display: flex; flex-direction: column; min-height: 100%; gap: 12px; }
+.d-testa { display: flex; align-items: center; gap: 14px; } .d-testa .f-tit { margin: 0 0 3px; }
+.d-sotto { margin: 0; color: var(--tenue); font-size: 14.5px; line-height: 1.35; }
+.d-mic { flex: none; width: 56px; height: 56px; display: grid; place-items: center; border-radius: 50%; background: var(--sup2); color: var(--tenue); transition: transform .3s var(--molla), background-color .3s; }
+.d-mic .i { width: 26px; height: 26px; }
+[data-stato="ascolto"] .d-mic { background: #FF3B5C; color: #fff; } .sente .d-mic { transform: scale(1.14); }
+.d-testo { flex: 1; min-height: 190px; font-size: 17.5px; line-height: 1.55; resize: none; }
+.d-prov { margin: 0; min-height: 1.4em; color: var(--tenue); font-size: 15.5px; font-style: italic; }
+.d-ia { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--tenue); font-size: 14.5px; }
+.d-ia[hidden] { display: none; } .d-ia span { display: inline-flex; align-items: center; gap: 6px; } .d-ia .i { width: 17px; height: 17px; color: #9d8cff; }
+.d-ia button { border: 0; background: none; color: var(--testo); font-weight: 650; font-size: 14.5px; padding: 12px 4px; text-decoration: underline; text-underline-offset: 3px; }
+
+/* ================= SEZIONI BLOCCATE E CREDENZIALI ================= */
+.t-lucch { display: block; } .t-lucch .i { width: 34px; height: 34px; }
+.serratura .v-ico { margin: 4px auto 12px; } .serratura .f-tit { justify-content: center; text-align: center; } .serratura .f-testo { text-align: center; }
+.serratura .btn.grande { margin-top: 14px; }
+.pw { position: relative; } .pw .campo { padding-right: 58px; } .pw .tondo-s { position: absolute; right: 5px; top: 50%; translate: 0 -50%; background: none; box-shadow: none; }
+.pw-err { margin: 8px 2px 0; min-height: 1.3em; color: #FF5470; font-size: 14.5px; }
+.pw-nota { margin: 4px 2px 0; color: var(--tenue); font-size: 14px; line-height: 1.45; } .pw-nota b { color: var(--testo); }
+.pw-persa { display: block; margin: 10px auto 0; padding: 12px; border: 0; background: none; color: var(--tenue); font-size: 14.5px; text-decoration: underline; text-underline-offset: 3px; }
+.chip-copia { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px 0 10px; border: 0; border-radius: 12px; background: var(--sup2); color: var(--testo); font-size: 13.5px; font-weight: 620; }
+.chip-copia .i { width: 16px; height: 16px; }
+.le-campo { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 12px 10px 12px 16px; border-radius: 18px; background: var(--sup2); }
+.le-campo > span { flex: 1; min-width: 0; } .le-campo small { display: block; color: var(--tenue); font-size: 13px; margin-bottom: 2px; }
+.le-campo strong { font-size: 17px; font-weight: 600; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; } .le-campo strong.pass { font-family: "n-mono", monospace; }
+.le-campo + .le-testo { margin-top: 18px; }
